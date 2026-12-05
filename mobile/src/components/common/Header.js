@@ -3,6 +3,7 @@ import { View, Text, StyleSheet, TouchableOpacity, Image } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { colors } from '../../theme/colors';
 import { useAuth } from '../../context/AuthContext';
+import { getFullMediaUrl } from '../../config/api';
 
 export const Header = ({ title, subtitle, onNotificationPress, unreadCount = 0 }) => {
   const { user, role } = useAuth();
@@ -22,7 +23,7 @@ export const Header = ({ title, subtitle, onNotificationPress, unreadCount = 0 }
       <View style={styles.userInfo}>
         <View style={styles.avatarContainer}>
           {user?.profile_pic ? (
-            <Image source={{ uri: user.profile_pic }} style={styles.avatar} />
+            <Image source={{ uri: getFullMediaUrl(user.profile_pic) }} style={styles.avatar} />
           ) : (
             <View style={styles.avatarPlaceholder}>
               <Text style={styles.avatarLetter}>

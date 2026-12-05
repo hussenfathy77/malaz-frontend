@@ -1,6 +1,8 @@
-import React from 'react';
-import { TouchableOpacity, Text, StyleSheet, ActivityIndicator, View } from 'react-native';
+import React, { useRef } from 'react';
+import { TouchableOpacity, Text, StyleSheet, ActivityIndicator, View, Animated } from 'react-native';
 import { colors } from '../../theme/colors';
+
+const AnimatedTouchable = Animated.createAnimatedComponent(TouchableOpacity);
 
 export const Button = ({
   title,
@@ -15,17 +17,39 @@ export const Button = ({
 }) => {
   const isOutline = variant === 'outline';
   const isGhost = variant === 'ghost';
+  const scale = useRef(new Animated.Value(1)).current;
+
+  const handlePressIn = () => {
+    Animated.spring(scale, {
+      toValue: 0.96,
+      useNativeDriver: true,
+      speed: 24,
+      bounciness: 4,
+    }).start();
+  };
+
+  const handlePressOut = () => {
+    Animated.spring(scale, {
+      toValue: 1,
+      useNativeDriver: true,
+      friction: 4,
+      tension: 60,
+    }).start();
+  };
 
   return (
-    <TouchableOpacity
-      activeOpacity={0.8}
+    <AnimatedTouchable
+      activeOpacity={0.88}
       onPress={onPress}
+      onPressIn={handlePressIn}
+      onPressOut={handlePressOut}
       disabled={disabled || loading}
       style={[
         styles.button,
         styles[variant],
         styles[`size_${size}`],
         (disabled || loading) && styles.disabled,
+        { transform: [{ scale }] },
         style,
       ]}
     >
@@ -46,13 +70,13 @@ export const Button = ({
           </Text>
         </View>
       )}
-    </TouchableOpacity>
+    </AnimatedTouchable>
   );
 };
 
 const styles = StyleSheet.create({
   button: {
-    borderRadius: 12,
+    borderRadius: 14,
     alignItems: 'center',
     justifyContent: 'center',
     flexDirection: 'row',
@@ -69,13 +93,18 @@ const styles = StyleSheet.create({
   primary: {
     backgroundColor: colors.primary,
     shadowColor: colors.primary,
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.2,
-    shadowRadius: 4,
-    elevation: 2,
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.25,
+    shadowRadius: 8,
+    elevation: 3,
   },
   secondary: {
     backgroundColor: colors.secondary,
+    shadowColor: colors.secondary,
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.15,
+    shadowRadius: 4,
+    elevation: 2,
   },
   outline: {
     backgroundColor: 'transparent',
@@ -84,6 +113,11 @@ const styles = StyleSheet.create({
   },
   danger: {
     backgroundColor: colors.danger,
+    shadowColor: colors.danger,
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.2,
+    shadowRadius: 4,
+    elevation: 2,
   },
   ghost: {
     backgroundColor: 'transparent',
@@ -93,16 +127,19 @@ const styles = StyleSheet.create({
   },
   // Sizes
   size_sm: {
-    paddingVertical: 8,
-    paddingHorizontal: 14,
+    paddingVertical: 9,
+    paddingHorizontal: 16,
+    borderRadius: 10,
   },
   size_md: {
-    paddingVertical: 12,
-    paddingHorizontal: 20,
+    paddingVertical: 13,
+    paddingHorizontal: 22,
+    borderRadius: 14,
   },
   size_lg: {
-    paddingVertical: 15,
-    paddingHorizontal: 24,
+    paddingVertical: 16,
+    paddingHorizontal: 26,
+    borderRadius: 16,
   },
   // Texts
   text: {

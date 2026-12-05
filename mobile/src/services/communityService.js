@@ -90,4 +90,35 @@ export const communityService = {
     });
     return res.data || res;
   },
+
+  async getCircleMembers(circleId) {
+    try {
+      const res = await apiRequest(`/circles/${circleId}/members`);
+      return res.data?.members || res.data || res || [];
+    } catch (error) {
+      console.error('Failed to fetch circle members:', error.message);
+      return [];
+    }
+  },
+
+  async removeMember(circleId, memberId) {
+    const res = await apiRequest(`/circles/${circleId}/members/${memberId}`, {
+      method: 'DELETE',
+    });
+    return res.data || res;
+  },
+
+  async banMember(circleId, memberId) {
+    const res = await apiRequest(`/circles/${circleId}/members/${memberId}/ban`, {
+      method: 'PATCH',
+    });
+    return res.data || res;
+  },
+
+  async unbanMember(circleId, memberId) {
+    const res = await apiRequest(`/circles/${circleId}/members/${memberId}/unban`, {
+      method: 'PATCH',
+    });
+    return res.data || res;
+  },
 };

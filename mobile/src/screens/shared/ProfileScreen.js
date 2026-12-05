@@ -20,6 +20,8 @@ import { useAuth } from '../../context/AuthContext';
 import { doctorService } from '../../services/doctorService';
 import { userService } from '../../services/userService';
 import { uploadService } from '../../services/uploadService';
+import { getFullMediaUrl } from '../../config/api';
+import * as Location from 'expo-location';
 
 export const ProfileScreen = ({ onNavigate }) => {
   const { user, role, logout, updateUserData } = useAuth();
@@ -42,6 +44,16 @@ export const ProfileScreen = ({ onNavigate }) => {
   const [bio, setBio] = useState(
     user?.doctor_profile?.bio || user?.bio || ''
   );
+  const [address, setAddress] = useState(
+    user?.doctor_profile?.address || user?.address || ''
+  );
+  const [latitude, setLatitude] = useState(
+    user?.doctor_profile?.latitude?.toString() || user?.latitude?.toString() || ''
+  );
+  const [longitude, setLongitude] = useState(
+    user?.doctor_profile?.longitude?.toString() || user?.longitude?.toString() || ''
+  );
+  const [detectingLocation, setDetectingLocation] = useState(false);
   const [savingProfile, setSavingProfile] = useState(false);
 
   // Security form state
@@ -68,7 +80,7 @@ export const ProfileScreen = ({ onNavigate }) => {
         return;
       }
       const result = await ImagePicker.launchImageLibraryAsync({
-        mediaTypes: ImagePicker.MediaTypeOptions.Images,
+        mediaTypes: ['images'],
         allowsEditing: true,
         aspect: [1, 1],
         quality: 0.8,
@@ -89,12 +101,49 @@ export const ProfileScreen = ({ onNavigate }) => {
     }
   };
 
+  // GPS Location auto-detection for clinics
+  const handleDetectLocation = async () => {
+    setDetectingLocation(true);
+    try {
+      const { status } = await Location.requestForegroundPermissionsAsync();
+      if (status !== 'granted') {
+        Alert.alert('Permission Denied', 'Please grant location permissions in device settings to detect your clinic coordinates.');
+        return;
+      }
+      const loc = await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.High });
+      const lat = loc.coords.latitude;
+      const lng = loc.coords.longitude;
+      setLatitude(lat.toFixed(6));
+      setLongitude(lng.toFixed(6));
+
+      try {
+        const reverse = await Location.reverseGeocodeAsync({ latitude: lat, longitude: lng });
+        if (reverse && reverse.length > 0) {
+          const r = reverse[0];
+          const autoAddress = [r.name, r.street, r.district, r.city, r.region].filter(Boolean).join(', ');
+          if (autoAddress && (!address || address.length < 3)) {
+            setAddress(autoAddress);
+          }
+        }
+      } catch (_) {}
+
+      Alert.alert('GPS Coordinates Set', `Clinic location detected:\nLatitude: ${lat.toFixed(5)}\nLongitude: ${lng.toFixed(5)}`);
+    } catch (err) {
+      Alert.alert('Location Error', err.message || 'Could not fetch current coordinates.');
+    } finally {
+      setDetectingLocation(false);
+    }
+  };
+
   // Open Edit Profile modal
   const handleOpenEdit = () => {
     setFullName(user?.full_name || '');
     setSpecialization(user?.doctor_profile?.specialization || user?.specialization || '');
     setSessionPrice(user?.doctor_profile?.session_price?.toString() || user?.session_price?.toString() || '120');
     setBio(user?.doctor_profile?.bio || user?.bio || '');
+    setAddress(user?.doctor_profile?.address || user?.address || '');
+    setLatitude(user?.doctor_profile?.latitude?.toString() || user?.latitude?.toString() || '');
+    setLongitude(user?.doctor_profile?.longitude?.toString() || user?.longitude?.toString() || '');
     setEditProfileVisible(true);
   };
 
@@ -118,14 +167,24 @@ export const ProfileScreen = ({ onNavigate }) => {
 
       // 2. If Doctor, also update clinical doctor profile on backend
       if (isDoctor) {
+        const parsedLat = latitude ? parseFloat(latitude) : null;
+        const parsedLng = longitude ? parseFloat(longitude) : null;
+        const cleanAddress = address.trim() || null;
+
         updatedUser.specialization = specialization.trim();
         updatedUser.session_price = parseFloat(sessionPrice) || 120;
         updatedUser.bio = bio.trim();
+        updatedUser.address = cleanAddress;
+        updatedUser.latitude = parsedLat;
+        updatedUser.longitude = parsedLng;
         updatedUser.doctor_profile = {
           ...(user?.doctor_profile || {}),
           specialization: specialization.trim(),
           session_price: parseFloat(sessionPrice) || 120,
           bio: bio.trim(),
+          address: cleanAddress,
+          latitude: parsedLat,
+          longitude: parsedLng,
         };
 
         await doctorService.updateDoctorProfile({
@@ -133,12 +192,15 @@ export const ProfileScreen = ({ onNavigate }) => {
           specialization: specialization.trim(),
           session_price: parseFloat(sessionPrice) || 120,
           bio: bio.trim(),
+          address: cleanAddress,
+          latitude: parsedLat,
+          longitude: parsedLng,
         });
       }
 
       await updateUserData(updatedUser);
       setEditProfileVisible(false);
-      Alert.alert('Profile Updated', 'Your profile details have been saved successfully.');
+      Alert.alert('Profile Updated', 'Your profile and clinic details have been saved successfully.');
     } catch (err) {
       Alert.alert('Error', err.message || 'Failed to update profile.');
     } finally {
@@ -220,7 +282,7 @@ export const ProfileScreen = ({ onNavigate }) => {
         <View style={styles.userTop}>
           <TouchableOpacity onPress={handleChangeProfilePic} style={styles.avatarWrapper} disabled={uploadingPic}>
             {user?.profile_pic ? (
-              <Image source={{ uri: user.profile_pic }} style={styles.avatarImage} />
+              <Image source={{ uri: getFullMediaUrl(user.profile_pic) }} style={styles.avatarImage} />
             ) : (
               <View style={styles.avatar}>
                 <Text style={styles.avatarChar}>
@@ -264,6 +326,15 @@ export const ProfileScreen = ({ onNavigate }) => {
             </View>
           </View>
         )}
+
+        {isDoctor && (user?.doctor_profile?.address || user?.address) ? (
+          <View style={styles.clinicBadgeRow}>
+            <Ionicons name="location-sharp" size={15} color={colors.emerald} />
+            <Text style={styles.clinicBadgeText} numberOfLines={1}>
+              Clinic: {user?.doctor_profile?.address || user?.address}
+            </Text>
+          </View>
+        ) : null}
 
         <Button
           title={isDoctor ? 'Edit Doctor Profile' : 'Edit Personal Profile'}
@@ -424,6 +495,56 @@ export const ProfileScreen = ({ onNavigate }) => {
                     placeholder="Provide context on your clinical experience and therapy techniques..."
                     multiline
                     numberOfLines={3}
+                  />
+
+                  {/* Clinic Location & In-Person Sessions */}
+                  <View style={styles.clinicSectionHeader}>
+                    <Ionicons name="location" size={16} color={colors.primary} />
+                    <Text style={styles.clinicSectionTitle}>Clinic Geolocation (In-Person Booking)</Text>
+                  </View>
+                  <Text style={styles.clinicSectionDesc}>
+                    Add your physical clinic address and GPS coordinates so patients can find your clinic and book offline appointments.
+                  </Text>
+
+                  <InputField
+                    label="Clinic Physical Address"
+                    value={address}
+                    onChangeText={setAddress}
+                    placeholder="e.g. 45 El-Tahrir St, Suite 302, Cairo"
+                    leftIcon={<Ionicons name="business-outline" size={20} color={colors.textSecondary} />}
+                  />
+
+                  <View style={styles.coordsRow}>
+                    <View style={{ flex: 1 }}>
+                      <InputField
+                        label="Latitude"
+                        value={latitude}
+                        onChangeText={setLatitude}
+                        placeholder="30.0444"
+                        keyboardType="numeric"
+                        leftIcon={<Ionicons name="navigate-outline" size={18} color={colors.textSecondary} />}
+                      />
+                    </View>
+                    <View style={{ flex: 1 }}>
+                      <InputField
+                        label="Longitude"
+                        value={longitude}
+                        onChangeText={setLongitude}
+                        placeholder="31.2357"
+                        keyboardType="numeric"
+                        leftIcon={<Ionicons name="navigate-outline" size={18} color={colors.textSecondary} />}
+                      />
+                    </View>
+                  </View>
+
+                  <Button
+                    title={detectingLocation ? 'Detecting Location...' : 'Auto-Detect Current GPS Coordinates'}
+                    variant="outline"
+                    size="sm"
+                    loading={detectingLocation}
+                    icon={<Ionicons name="locate" size={16} color={colors.primary} />}
+                    onPress={handleDetectLocation}
+                    style={{ marginBottom: 14 }}
                   />
                 </>
               )}
@@ -987,5 +1108,46 @@ const styles = StyleSheet.create({
     fontSize: 13,
     fontWeight: '600',
     color: colors.danger,
+  },
+  clinicBadgeRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    backgroundColor: '#ECFDF5',
+    paddingVertical: 8,
+    paddingHorizontal: 12,
+    borderRadius: 12,
+    marginTop: 10,
+    marginBottom: 4,
+    borderWidth: 1,
+    borderColor: '#A7F3D0',
+  },
+  clinicBadgeText: {
+    fontSize: 12,
+    color: '#065F46',
+    fontWeight: '700',
+    flex: 1,
+  },
+  clinicSectionHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    marginTop: 14,
+    marginBottom: 4,
+  },
+  clinicSectionTitle: {
+    fontSize: 14,
+    fontWeight: '700',
+    color: colors.text,
+  },
+  clinicSectionDesc: {
+    fontSize: 12,
+    color: colors.textSecondary,
+    marginBottom: 10,
+    lineHeight: 16,
+  },
+  coordsRow: {
+    flexDirection: 'row',
+    gap: 10,
   },
 });

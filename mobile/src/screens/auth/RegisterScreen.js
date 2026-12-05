@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import {
   View,
   Text,
@@ -7,6 +7,7 @@ import {
   TouchableOpacity,
   Image,
   Alert,
+  Animated,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { colors } from '../../theme/colors';
@@ -18,6 +19,15 @@ import { uploadService } from '../../services/uploadService';
 
 export const RegisterScreen = ({ onNavigateToLogin, onBack }) => {
   const { register } = useAuth();
+  const fadeAnim = useRef(new Animated.Value(0)).current;
+
+  useEffect(() => {
+    Animated.timing(fadeAnim, {
+      toValue: 1,
+      duration: 450,
+      useNativeDriver: true,
+    }).start();
+  }, []);
 
   // Selected Role
   const [selectedRole, setSelectedRole] = useState('PATIENT'); // 'PATIENT' | 'DOCTOR' | 'CAREGIVER'
@@ -115,43 +125,41 @@ export const RegisterScreen = ({ onNavigateToLogin, onBack }) => {
   };
 
   return (
-    <ScrollView style={styles.container} contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
-      {/* Top Header */}
-      <View style={styles.headerRow}>
-        <View style={styles.brandRow}>
-          <View style={styles.brandIconWrap}>
-            <Ionicons name="heart" size={18} color="#FFFFFF" />
+    <Animated.View style={{ flex: 1, opacity: fadeAnim }}>
+      <ScrollView style={styles.container} contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
+        {/* Top Header */}
+        <View style={styles.headerRow}>
+          {/* Malaz Brand Pill Badge - Matching Welcome Screen */}
+          <View style={styles.brandBadge}>
+            <Ionicons name="heart" size={19} color="#FFFFFF" style={styles.brandHeartIcon} />
+            <Text style={styles.brandTitleText}>malaz</Text>
           </View>
-          <Text style={styles.brandName}>malaz</Text>
+
+          {onBack && (
+            <TouchableOpacity onPress={onBack} style={styles.backBtn}>
+              <Ionicons name="arrow-back" size={18} color={colors.primary} />
+            </TouchableOpacity>
+          )}
         </View>
 
-        {onBack && (
-          <TouchableOpacity onPress={onBack} style={styles.backBtn}>
-            <Ionicons name="arrow-back" size={18} color={colors.text} />
-          </TouchableOpacity>
-        )}
-      </View>
-
-      {/* Nature Banner */}
-      <View style={styles.bannerWrap}>
-        <Image
-          source={{
-            uri: 'https://images.unsplash.com/photo-1448375240586-882707db888b?q=80&w=800&auto=format&fit=crop',
-          }}
-          style={styles.bannerImage}
-          resizeMode="cover"
-        />
-        <View style={styles.privatePill}>
-          <Text style={styles.privatePillText}>JOIN OUR CARE CIRCLE</Text>
-        </View>
-        <View style={styles.glassBanner}>
-          <View style={styles.glassIndicator} />
-          <View style={styles.glassTexts}>
-            <Text style={styles.glassTag}>SAFE SANCTUARY</Text>
-            <Text style={styles.glassHeading}>Find your dedicated path to healing.</Text>
+        {/* Nature Banner */}
+        <View style={styles.bannerWrap}>
+          <Image
+            source={require('../../../assets/forest-bg.jpg')}
+            style={styles.bannerImage}
+            resizeMode="cover"
+          />
+          <View style={styles.privatePill}>
+            <Text style={styles.privatePillText}>JOIN OUR CARE CIRCLE</Text>
+          </View>
+          <View style={styles.glassBanner}>
+            <View style={styles.glassIndicator} />
+            <View style={styles.glassTexts}>
+              <Text style={styles.glassTag}>SAFE SANCTUARY</Text>
+              <Text style={styles.glassHeading}>Find your dedicated path to healing.</Text>
+            </View>
           </View>
         </View>
-      </View>
 
       {/* Card Container */}
       <Card style={styles.authCard}>
@@ -166,40 +174,124 @@ export const RegisterScreen = ({ onNavigateToLogin, onBack }) => {
           </TouchableOpacity>
         </View>
 
-        {/* Role Picker Tabs */}
+        {/* Beautiful Role Picker Cards - Default PATIENT */}
         <Text style={styles.rolePickerLabel}>SELECT YOUR ROLE</Text>
         <View style={styles.roleTabs}>
+          {/* Patient Card (Default Pre-selected) */}
           <TouchableOpacity
-            style={[styles.roleTab, selectedRole === 'PATIENT' && styles.roleTabActive]}
+            style={[styles.roleCard, selectedRole === 'PATIENT' && styles.roleCardActive]}
             onPress={() => setSelectedRole('PATIENT')}
-            activeOpacity={0.8}
+            activeOpacity={0.85}
           >
-            <Text style={styles.roleTabIcon}>🧑</Text>
-            <Text style={[styles.roleTabText, selectedRole === 'PATIENT' && styles.roleTabTextActive]}>
+            <View
+              style={[
+                styles.roleIconCircle,
+                selectedRole === 'PATIENT' && styles.roleIconCircleActive,
+              ]}
+            >
+              <Ionicons
+                name={selectedRole === 'PATIENT' ? 'person' : 'person-outline'}
+                size={18}
+                color={selectedRole === 'PATIENT' ? '#FFFFFF' : colors.primary}
+              />
+            </View>
+            <Text
+              style={[styles.roleTitle, selectedRole === 'PATIENT' && styles.roleTitleActive]}
+            >
               Patient
             </Text>
+            <Text
+              style={[
+                styles.roleSubtitle,
+                selectedRole === 'PATIENT' && styles.roleSubtitleActive,
+              ]}
+            >
+              Seek Care
+            </Text>
+            {selectedRole === 'PATIENT' && (
+              <View style={styles.activeCheckBadge}>
+                <Ionicons name="checkmark-circle" size={14} color="#A7F3D0" />
+              </View>
+            )}
           </TouchableOpacity>
 
+          {/* Doctor Card */}
           <TouchableOpacity
-            style={[styles.roleTab, selectedRole === 'DOCTOR' && styles.roleTabActive]}
+            style={[styles.roleCard, selectedRole === 'DOCTOR' && styles.roleCardActive]}
             onPress={() => setSelectedRole('DOCTOR')}
-            activeOpacity={0.8}
+            activeOpacity={0.85}
           >
-            <Text style={styles.roleTabIcon}>🩺</Text>
-            <Text style={[styles.roleTabText, selectedRole === 'DOCTOR' && styles.roleTabTextActive]}>
+            <View
+              style={[
+                styles.roleIconCircle,
+                selectedRole === 'DOCTOR' && styles.roleIconCircleActive,
+              ]}
+            >
+              <Ionicons
+                name={selectedRole === 'DOCTOR' ? 'medkit' : 'medkit-outline'}
+                size={18}
+                color={selectedRole === 'DOCTOR' ? '#FFFFFF' : colors.primary}
+              />
+            </View>
+            <Text
+              style={[styles.roleTitle, selectedRole === 'DOCTOR' && styles.roleTitleActive]}
+            >
               Doctor
             </Text>
+            <Text
+              style={[
+                styles.roleSubtitle,
+                selectedRole === 'DOCTOR' && styles.roleSubtitleActive,
+              ]}
+            >
+              Specialist
+            </Text>
+            {selectedRole === 'DOCTOR' && (
+              <View style={styles.activeCheckBadge}>
+                <Ionicons name="checkmark-circle" size={14} color="#A7F3D0" />
+              </View>
+            )}
           </TouchableOpacity>
 
+          {/* Caregiver Card */}
           <TouchableOpacity
-            style={[styles.roleTab, selectedRole === 'CAREGIVER' && styles.roleTabActive]}
+            style={[styles.roleCard, selectedRole === 'CAREGIVER' && styles.roleCardActive]}
             onPress={() => setSelectedRole('CAREGIVER')}
-            activeOpacity={0.8}
+            activeOpacity={0.85}
           >
-            <Text style={styles.roleTabIcon}>🤝</Text>
-            <Text style={[styles.roleTabText, selectedRole === 'CAREGIVER' && styles.roleTabTextActive]}>
+            <View
+              style={[
+                styles.roleIconCircle,
+                selectedRole === 'CAREGIVER' && styles.roleIconCircleActive,
+              ]}
+            >
+              <Ionicons
+                name={selectedRole === 'CAREGIVER' ? 'heart-half' : 'heart-half-outline'}
+                size={18}
+                color={selectedRole === 'CAREGIVER' ? '#FFFFFF' : colors.primary}
+              />
+            </View>
+            <Text
+              style={[
+                styles.roleTitle,
+                selectedRole === 'CAREGIVER' && styles.roleTitleActive,
+              ]}
+            >
               Caregiver
             </Text>
+            <Text
+              style={[
+                styles.roleSubtitle,
+                selectedRole === 'CAREGIVER' && styles.roleSubtitleActive,
+              ]}
+            >
+              Support
+            </Text>
+            {selectedRole === 'CAREGIVER' && (
+              <View style={styles.activeCheckBadge}>
+                <Ionicons name="checkmark-circle" size={14} color="#A7F3D0" />
+              </View>
+            )}
           </TouchableOpacity>
         </View>
 
@@ -359,6 +451,7 @@ export const RegisterScreen = ({ onNavigateToLogin, onBack }) => {
         </Text>
       </Card>
     </ScrollView>
+  </Animated.View>
   );
 };
 
@@ -376,47 +469,62 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    marginBottom: 18,
+    marginBottom: 20,
   },
-  brandRow: {
+  brandBadge: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 8,
+    backgroundColor: '#1C675E',
+    paddingVertical: 8,
+    paddingHorizontal: 16,
+    borderRadius: 22,
+    borderWidth: 1.2,
+    borderColor: 'rgba(255, 255, 255, 0.25)',
+    shadowColor: '#1C675E',
+    shadowOffset: { width: 0, height: 3 },
+    shadowOpacity: 0.2,
+    shadowRadius: 6,
+    elevation: 4,
   },
-  brandIconWrap: {
-    width: 32,
-    height: 32,
-    borderRadius: 10,
-    backgroundColor: colors.primary,
-    alignItems: 'center',
-    justifyContent: 'center',
+  brandHeartIcon: {
+    marginRight: 8,
   },
-  brandName: {
-    fontSize: 22,
-    fontWeight: '800',
-    color: colors.primary,
-    letterSpacing: -0.5,
+  brandTitleText: {
+    fontSize: 20,
+    fontWeight: '900',
+    color: '#FFFFFF',
+    letterSpacing: -0.4,
   },
   backBtn: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
-    backgroundColor: colors.surface,
+    width: 38,
+    height: 38,
+    borderRadius: 19,
+    backgroundColor: '#FFFFFF',
     alignItems: 'center',
     justifyContent: 'center',
     borderWidth: 1,
-    borderColor: colors.border,
+    borderColor: '#E1ECE9',
+    shadowColor: '#1C675E',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.06,
+    shadowRadius: 4,
+    elevation: 2,
   },
   bannerWrap: {
     width: '100%',
     height: 160,
-    borderRadius: 22,
+    borderRadius: 24,
     overflow: 'hidden',
     position: 'relative',
     marginBottom: 20,
-    backgroundColor: colors.surfaceElevated,
+    backgroundColor: '#09312B',
     borderWidth: 1,
-    borderColor: colors.border,
+    borderColor: '#E1ECE9',
+    shadowColor: '#1C675E',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.1,
+    shadowRadius: 8,
+    elevation: 3,
   },
   bannerImage: {
     width: '100%',
@@ -430,15 +538,15 @@ const styles = StyleSheet.create({
     paddingVertical: 5,
     paddingHorizontal: 12,
     borderRadius: 14,
-    shadowColor: '#000',
+    shadowColor: '#1C675E',
     shadowOffset: { width: 0, height: 1 },
-    shadowOpacity: 0.1,
+    shadowOpacity: 0.12,
     shadowRadius: 3,
   },
   privatePillText: {
     fontSize: 10,
     fontWeight: '800',
-    color: colors.text,
+    color: '#134B44',
     letterSpacing: 0.7,
   },
   glassBanner: {
@@ -446,14 +554,16 @@ const styles = StyleSheet.create({
     bottom: 12,
     left: 12,
     right: 12,
-    backgroundColor: 'rgba(255, 255, 255, 0.93)',
+    backgroundColor: 'rgba(255, 255, 255, 0.94)',
     borderRadius: 16,
     paddingVertical: 10,
     paddingHorizontal: 14,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 10,
-    shadowColor: '#000',
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.6)',
+    shadowColor: '#1C675E',
     shadowOffset: { width: 0, height: 2 },
     shadowOpacity: 0.08,
     shadowRadius: 6,
@@ -462,36 +572,42 @@ const styles = StyleSheet.create({
   glassIndicator: {
     width: 24,
     height: 24,
-    borderRadius: 6,
+    borderRadius: 8,
     backgroundColor: colors.primaryMuted,
   },
   glassTexts: {
     flex: 1,
   },
   glassTag: {
-    fontSize: 9,
+    fontSize: 9.5,
     fontWeight: '800',
-    color: colors.textSecondary,
+    color: '#1C675E',
     letterSpacing: 0.6,
   },
   glassHeading: {
     fontSize: 13,
     fontWeight: '700',
-    color: colors.text,
+    color: '#134B44',
     marginTop: 1,
   },
   authCard: {
     padding: 22,
-    borderRadius: 22,
-    borderWidth: 1,
-    borderColor: colors.border,
+    borderRadius: 24,
+    backgroundColor: '#FFFFFF',
+    borderWidth: 1.2,
+    borderColor: '#E2ECE9',
+    shadowColor: '#1C675E',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.06,
+    shadowRadius: 12,
+    elevation: 2,
   },
   segmentedContainer: {
     flexDirection: 'row',
-    backgroundColor: '#EDF3F1',
+    backgroundColor: '#EEF4F2',
     borderRadius: 14,
     padding: 4,
-    marginBottom: 18,
+    marginBottom: 20,
   },
   segmentBtn: {
     flex: 1,
@@ -501,60 +617,88 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   segmentBtnActive: {
-    backgroundColor: colors.surface,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 1 },
-    shadowOpacity: 0.08,
-    shadowRadius: 3,
+    backgroundColor: colors.primary,
+    shadowColor: colors.primary,
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.18,
+    shadowRadius: 4,
     elevation: 2,
   },
   segmentText: {
     fontSize: 13,
     fontWeight: '600',
-    color: colors.textSecondary,
+    color: '#476661',
   },
   segmentTextActive: {
-    color: colors.text,
-    fontWeight: '700',
+    color: '#FFFFFF',
+    fontWeight: '800',
   },
   rolePickerLabel: {
-    fontSize: 10,
+    fontSize: 10.5,
     fontWeight: '800',
-    color: colors.textSecondary,
-    letterSpacing: 0.8,
-    marginBottom: 8,
+    color: '#1C675E',
+    letterSpacing: 0.9,
+    marginBottom: 10,
   },
   roleTabs: {
     flexDirection: 'row',
     gap: 8,
-    marginBottom: 18,
+    marginBottom: 20,
   },
-  roleTab: {
+  roleCard: {
     flex: 1,
-    backgroundColor: colors.surfaceElevated,
-    paddingVertical: 10,
-    paddingHorizontal: 6,
-    borderRadius: 12,
+    backgroundColor: '#F8FAF9',
+    paddingVertical: 14,
+    paddingHorizontal: 8,
+    borderRadius: 16,
     alignItems: 'center',
     borderWidth: 1.5,
-    borderColor: colors.border,
+    borderColor: '#E1ECE9',
+    position: 'relative',
   },
-  roleTabActive: {
-    backgroundColor: colors.primaryMuted,
-    borderColor: colors.primary,
+  roleCardActive: {
+    backgroundColor: '#1C675E',
+    borderColor: '#1C675E',
+    shadowColor: '#1C675E',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.22,
+    shadowRadius: 8,
+    elevation: 4,
   },
-  roleTabIcon: {
-    fontSize: 20,
-    marginBottom: 2,
+  roleIconCircle: {
+    width: 38,
+    height: 38,
+    borderRadius: 19,
+    backgroundColor: '#E6F4F1',
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: 6,
   },
-  roleTabText: {
-    fontSize: 12,
-    color: colors.textSecondary,
-    fontWeight: '600',
+  roleIconCircleActive: {
+    backgroundColor: 'rgba(255, 255, 255, 0.22)',
   },
-  roleTabTextActive: {
-    color: colors.primary,
+  roleTitle: {
+    fontSize: 13,
     fontWeight: '700',
+    color: '#134B44',
+  },
+  roleTitleActive: {
+    color: '#FFFFFF',
+    fontWeight: '800',
+  },
+  roleSubtitle: {
+    fontSize: 10,
+    fontWeight: '600',
+    color: '#5A7D77',
+    marginTop: 2,
+  },
+  roleSubtitleActive: {
+    color: 'rgba(255, 255, 255, 0.85)',
+  },
+  activeCheckBadge: {
+    position: 'absolute',
+    top: 6,
+    right: 6,
   },
   errorBox: {
     flexDirection: 'row',
@@ -577,8 +721,8 @@ const styles = StyleSheet.create({
   },
   fieldLabel: {
     fontSize: 13,
-    fontWeight: '600',
-    color: colors.textSecondary,
+    fontWeight: '700',
+    color: '#134B44',
     marginBottom: 6,
   },
   genderBtns: {
@@ -588,11 +732,11 @@ const styles = StyleSheet.create({
   genderBtn: {
     flex: 1,
     paddingVertical: 10,
-    borderRadius: 10,
+    borderRadius: 12,
     alignItems: 'center',
-    backgroundColor: colors.surfaceElevated,
-    borderWidth: 1,
-    borderColor: colors.border,
+    backgroundColor: '#F8FAF9',
+    borderWidth: 1.2,
+    borderColor: '#E1ECE9',
   },
   genderBtnActive: {
     backgroundColor: colors.primary,
@@ -601,36 +745,45 @@ const styles = StyleSheet.create({
   genderText: {
     fontSize: 13,
     fontWeight: '600',
-    color: colors.textSecondary,
+    color: '#476661',
   },
   genderTextActive: {
     color: '#FFFFFF',
-    fontWeight: '700',
+    fontWeight: '800',
   },
   caregiverNotice: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 10,
-    backgroundColor: colors.primaryMuted,
+    backgroundColor: '#E6F4F1',
     padding: 14,
-    borderRadius: 12,
+    borderRadius: 14,
     marginBottom: 16,
+    borderWidth: 1,
+    borderColor: '#A7F3D0',
   },
   caregiverNoticeText: {
     fontSize: 12,
-    color: colors.primaryDark,
+    color: '#134B44',
     flex: 1,
     lineHeight: 18,
+    fontWeight: '500',
   },
   submitBtn: {
-    borderRadius: 14,
-    paddingVertical: 14,
+    borderRadius: 16,
+    paddingVertical: 15,
     marginTop: 8,
     marginBottom: 16,
+    backgroundColor: colors.primary,
+    shadowColor: colors.primary,
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.22,
+    shadowRadius: 8,
+    elevation: 3,
   },
   securityNote: {
-    fontSize: 11,
-    color: colors.textMuted,
+    fontSize: 11.5,
+    color: '#5F8580',
     textAlign: 'center',
     lineHeight: 16,
   },
@@ -642,21 +795,22 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 10,
     borderWidth: 1.5,
-    borderColor: colors.border,
+    borderColor: '#BFE0D9',
     borderStyle: 'dashed',
-    borderRadius: 12,
+    borderRadius: 14,
     padding: 14,
-    backgroundColor: colors.surfaceElevated,
+    backgroundColor: '#F8FAF9',
     marginTop: 6,
   },
   certUploadText: {
     fontSize: 13,
-    color: colors.textSecondary,
+    color: '#134B44',
     flex: 1,
+    fontWeight: '600',
   },
   certNote: {
     fontSize: 11,
-    color: colors.textMuted,
+    color: '#5F8580',
     marginTop: 6,
     lineHeight: 16,
     fontStyle: 'italic',

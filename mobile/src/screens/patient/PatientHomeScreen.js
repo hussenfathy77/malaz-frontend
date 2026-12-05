@@ -209,6 +209,18 @@ export const PatientHomeScreen = ({ onNavigate }) => {
 
         <TouchableOpacity
           style={styles.gridItem}
+          onPress={() => onNavigate('appointments')}
+          activeOpacity={0.8}
+        >
+          <View style={[styles.gridIconCircle, { backgroundColor: '#E0F2FE' }]}>
+            <Ionicons name="calendar" size={24} color="#0284C7" />
+          </View>
+          <Text style={styles.gridTitle}>Consultations</Text>
+          <Text style={styles.gridDesc}>My sessions & appointments</Text>
+        </TouchableOpacity>
+
+        <TouchableOpacity
+          style={styles.gridItem}
           onPress={() => onNavigate('journals')}
           activeOpacity={0.8}
         >

@@ -11,6 +11,12 @@ const DEFAULT_HOST = Platform.OS === 'web'
 
 export const DEFAULT_API_BASE = `${DEFAULT_HOST}/api/v1`;
 
+export const getFullMediaUrl = (path) => {
+  if (!path) return null;
+  if (path.startsWith('http://') || path.startsWith('https://')) return path;
+  return `${DEFAULT_HOST}${path.startsWith('/') ? '' : '/'}${path}`;
+};
+
 const API_BASE_KEY = '@malaz_api_base_url';
 const TOKEN_KEY = '@malaz_auth_token';
 const REFRESH_TOKEN_KEY = '@malaz_refresh_token';

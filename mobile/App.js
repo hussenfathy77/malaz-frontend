@@ -10,6 +10,7 @@ import { Header } from './src/components/common/Header';
 import { BottomBar } from './src/components/common/BottomBar';
 
 // Auth Screens
+import { SplashScreen } from './src/screens/auth/SplashScreen';
 import { WelcomeScreen } from './src/screens/auth/WelcomeScreen';
 import { LoginScreen } from './src/screens/auth/LoginScreen';
 import { RegisterScreen } from './src/screens/auth/RegisterScreen';
@@ -46,10 +47,19 @@ import { VideoCallScreen } from './src/screens/shared/VideoCallScreen';
 
 function MainNavigator() {
   const { isAuthenticated, role, isLoading } = useAuth();
+  const [showSplash, setShowSplash] = useState(true);
   const [authScreen, setAuthScreen] = useState('welcome'); // 'welcome' | 'login' | 'register' | 'forgot'
   const [currentScreen, setCurrentScreen] = useState('home');
   const [activeAppointment, setActiveAppointment] = useState(null);
   const [unreadNotifs, setUnreadNotifs] = useState(0);
+
+  useEffect(() => {
+    // Initial splash screen duration
+    const splashTimer = setTimeout(() => {
+      setShowSplash(false);
+    }, 2200);
+    return () => clearTimeout(splashTimer);
+  }, []);
 
   useEffect(() => {
     if (isAuthenticated) {
@@ -62,12 +72,8 @@ function MainNavigator() {
     }
   }, [isAuthenticated, currentScreen]);
 
-  if (isLoading) {
-    return (
-      <View style={styles.loadingContainer}>
-        <ActivityIndicator size="large" color={colors.primary} />
-      </View>
-    );
+  if (showSplash || isLoading) {
+    return <SplashScreen onFinish={() => setShowSplash(false)} />;
   }
 
   // Handle Unauthenticated State
@@ -192,7 +198,7 @@ function MainNavigator() {
       switch (currentScreen) {
         case 'home':
         default:
-          return <AdminHomeScreen />;
+          return <AdminHomeScreen onNavigate={(screen) => setCurrentScreen(screen)} />;
       }
     }
 

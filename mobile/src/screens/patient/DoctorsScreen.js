@@ -8,6 +8,7 @@ import { Badge } from '../../components/common/Badge';
 import { InputField } from '../../components/common/InputField';
 import { doctorService } from '../../services/doctorService';
 import { appointmentService } from '../../services/appointmentService';
+import { getFullMediaUrl } from '../../config/api';
 
 export const DoctorsScreen = ({ onBack, onNavigateToAppointments }) => {
   const [doctors, setDoctors] = useState([]);
@@ -232,7 +233,7 @@ export const DoctorsScreen = ({ onBack, onNavigateToAppointments }) => {
           <Card key={doc.id} style={styles.docCard}>
             <View style={styles.docTopRow}>
               {doc.user?.profile_pic ? (
-                <Image source={{ uri: doc.user.profile_pic }} style={styles.avatar} />
+                <Image source={{ uri: getFullMediaUrl(doc.user.profile_pic) }} style={styles.avatar} />
               ) : (
                 <View style={styles.avatarPlaceholder}>
                   <Ionicons name="person" size={24} color={colors.primary} />

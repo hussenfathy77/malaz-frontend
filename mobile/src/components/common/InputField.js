@@ -36,7 +36,7 @@ export const InputField = ({
           value={value}
           onChangeText={onChangeText}
           placeholder={placeholder}
-          placeholderTextColor={colors.textMuted}
+          placeholderTextColor="#8EA7A2"
           secureTextEntry={secureTextEntry}
           keyboardType={keyboardType}
           autoCapitalize={autoCapitalize}
@@ -67,25 +67,25 @@ const styles = StyleSheet.create({
     width: '100%',
   },
   label: {
-    fontSize: 14,
-    fontWeight: '600',
-    color: colors.textSecondary,
+    fontSize: 13,
+    fontWeight: '700',
+    color: '#134B44',
     marginBottom: 6,
     textAlign: 'left',
   },
   inputWrapper: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: colors.surface,
-    borderRadius: 12,
-    borderWidth: 1,
-    borderColor: colors.border,
-    paddingHorizontal: 12,
+    backgroundColor: '#F8FAF9',
+    borderRadius: 14,
+    borderWidth: 1.2,
+    borderColor: '#E1ECE9',
+    paddingHorizontal: 14,
   },
   input: {
     flex: 1,
-    color: colors.text,
-    fontSize: 15,
+    color: '#134B44',
+    fontSize: 14.5,
     paddingVertical: 12,
     textAlign: 'left',
   },

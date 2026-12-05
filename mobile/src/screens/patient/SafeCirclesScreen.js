@@ -1,7 +1,16 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import {
-  View, Text, StyleSheet, ScrollView, TouchableOpacity,
-  Modal, FlatList, Alert, KeyboardAvoidingView, Platform
+  View,
+  Text,
+  StyleSheet,
+  ScrollView,
+  TouchableOpacity,
+  Modal,
+  FlatList,
+  Alert,
+  KeyboardAvoidingView,
+  Platform,
+  RefreshControl,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { colors } from '../../theme/colors';
@@ -20,6 +29,7 @@ export const SafeCirclesScreen = ({ onBack }) => {
   const [messages, setMessages] = useState([]);
   const [newMessage, setNewMessage] = useState('');
   const [loading, setLoading] = useState(false);
+  const [refreshing, setRefreshing] = useState(false);
   const [sending, setSending] = useState(false);
   const [joinedMap, setJoinedMap] = useState({});
   const flatListRef = useRef(null);
@@ -32,7 +42,23 @@ export const SafeCirclesScreen = ({ onBack }) => {
   const [circleDesc, setCircleDesc] = useState('');
   const [creatingCircle, setCreatingCircle] = useState(false);
 
+  // Manage members modal (for Admin & Doctor circle owners)
+  const [managingCircle, setManagingCircle] = useState(null);
+  const [manageModalVisible, setManageModalVisible] = useState(false);
+  const [manageTab, setManageTab] = useState('MEMBERS'); // 'MEMBERS' | 'REQUESTS'
+  const [joinRequests, setJoinRequests] = useState([]);
+  const [loadingRequests, setLoadingRequests] = useState(false);
+  const [activeMembers, setActiveMembers] = useState([]);
+  const [loadingActiveMembers, setLoadingActiveMembers] = useState(false);
+  const [processingId, setProcessingId] = useState(null);
+
+  // Chat members modal
+  const [chatMembersModalVisible, setChatMembersModalVisible] = useState(false);
+  const [chatMembers, setChatMembers] = useState([]);
+  const [loadingChatMembers, setLoadingChatMembers] = useState(false);
+
   const canCreateCircle = role === 'ADMIN' || role === 'DOCTOR';
+  const isAdminRole = role === 'ADMIN';
 
   const handleCreateCircle = async () => {
     if (!circleName.trim() || circleName.trim().length < 3) {
@@ -66,7 +92,9 @@ export const SafeCirclesScreen = ({ onBack }) => {
 
       const membership = {};
       list.forEach((c) => {
-        if (c.my_membership) {
+        if (isAdminRole) {
+          membership[c.id] = 'APPROVED';
+        } else if (c.my_membership) {
           membership[c.id] = c.my_membership.status || 'APPROVED';
         } else {
           const isMem =
@@ -87,11 +115,17 @@ export const SafeCirclesScreen = ({ onBack }) => {
     } finally {
       setLoading(false);
     }
-  }, [user]);
+  }, [user, isAdminRole]);
 
   useEffect(() => {
     loadCircles();
   }, [loadCircles]);
+
+  const onRefresh = async () => {
+    setRefreshing(true);
+    await loadCircles();
+    setRefreshing(false);
+  };
 
   // Cleanup socket listeners when component unmounts
   useEffect(() => {
@@ -103,7 +137,15 @@ export const SafeCirclesScreen = ({ onBack }) => {
     };
   }, []);
 
+  const canManageCircle = (circle) => {
+    if (isAdminRole) return true; // Admin manages all circles
+    const isCreator = circle.created_by_user_id === user?.id;
+    const isCircleAdmin = circle.my_membership?.role === 'ADMIN';
+    return isCreator || isCircleAdmin;
+  };
+
   const getMembershipStatus = (circle) => {
+    if (isAdminRole) return 'APPROVED';
     const myMembership = circle.my_membership;
     if (myMembership) return myMembership.status || 'APPROVED';
     if (joinedMap[circle.id]) return joinedMap[circle.id];
@@ -111,11 +153,13 @@ export const SafeCirclesScreen = ({ onBack }) => {
   };
 
   const isMemberOf = (circle) => {
+    if (isAdminRole) return true;
     const status = getMembershipStatus(circle);
     return status === 'APPROVED' || status === true;
   };
 
   const isPendingApproval = (circle) => {
+    if (isAdminRole) return false;
     return getMembershipStatus(circle) === 'PENDING';
   };
 
@@ -150,6 +194,157 @@ export const SafeCirclesScreen = ({ onBack }) => {
     }
   };
 
+  const handleManageCircle = async (circle) => {
+    setManagingCircle(circle);
+    setManageModalVisible(true);
+    setManageTab('MEMBERS');
+    setLoadingRequests(true);
+    setLoadingActiveMembers(true);
+    try {
+      const [requests, members] = await Promise.all([
+        communityService.getJoinRequests(circle.id),
+        communityService.getCircleMembers(circle.id),
+      ]);
+      setJoinRequests(requests || []);
+      setActiveMembers(members || []);
+    } catch (e) {
+      console.warn('Failed to fetch circle manage data:', e.message);
+    } finally {
+      setLoadingRequests(false);
+      setLoadingActiveMembers(false);
+    }
+  };
+
+  const handleOpenChatMembers = async (circle) => {
+    const target = circle || activeCircle;
+    if (!target) return;
+    setChatMembersModalVisible(true);
+    setLoadingChatMembers(true);
+    try {
+      const data = await communityService.getCircleMembers(target.id);
+      setChatMembers(data || []);
+    } catch (e) {
+      console.warn('Failed to load chat members:', e.message);
+      setChatMembers([]);
+    } finally {
+      setLoadingChatMembers(false);
+    }
+  };
+
+  const handleKickMember = (member, targetCircleId) => {
+    const cId = targetCircleId || activeCircle?.id || managingCircle?.id;
+    if (!cId) return;
+
+    Alert.alert(
+      'Remove from Circle',
+      `Are you sure you want to remove "${member.user?.full_name}" from this circle? They will be removed from the chat.`,
+      [
+        { text: 'Cancel', style: 'cancel' },
+        {
+          text: 'Remove',
+          style: 'destructive',
+          onPress: async () => {
+            setProcessingId(member.id);
+            try {
+              await communityService.removeMember(cId, member.id);
+              setChatMembers((prev) => prev.filter((m) => m.id !== member.id));
+              setActiveMembers((prev) => prev.filter((m) => m.id !== member.id));
+              Alert.alert('Removed', `${member.user?.full_name} has been removed from this circle.`);
+              loadCircles();
+            } catch (err) {
+              Alert.alert('Error', err.message || 'Failed to remove member.');
+            } finally {
+              setProcessingId(null);
+            }
+          },
+        },
+      ]
+    );
+  };
+
+  const handleBanMember = (member, targetCircleId) => {
+    const cId = targetCircleId || activeCircle?.id || managingCircle?.id;
+    if (!cId) return;
+
+    Alert.alert(
+      'Ban Member',
+      `Are you sure you want to ban "${member.user?.full_name}"? They will not be able to view, send messages, or rejoin this circle.`,
+      [
+        { text: 'Cancel', style: 'cancel' },
+        {
+          text: 'Ban',
+          style: 'destructive',
+          onPress: async () => {
+            setProcessingId(member.id);
+            try {
+              await communityService.banMember(cId, member.id);
+              setChatMembers((prev) =>
+                prev.map((m) => (m.id === member.id ? { ...m, status: 'BANNED' } : m))
+              );
+              setActiveMembers((prev) =>
+                prev.map((m) => (m.id === member.id ? { ...m, status: 'BANNED' } : m))
+              );
+              Alert.alert('Banned', `${member.user?.full_name} has been banned from this circle.`);
+            } catch (err) {
+              Alert.alert('Error', err.message || 'Failed to ban member.');
+            } finally {
+              setProcessingId(null);
+            }
+          },
+        },
+      ]
+    );
+  };
+
+  const handleUnbanMember = async (member, targetCircleId) => {
+    const cId = targetCircleId || activeCircle?.id || managingCircle?.id;
+    if (!cId) return;
+
+    setProcessingId(member.id);
+    try {
+      await communityService.unbanMember(cId, member.id);
+      setChatMembers((prev) =>
+        prev.map((m) => (m.id === member.id ? { ...m, status: 'APPROVED' } : m))
+      );
+      setActiveMembers((prev) =>
+        prev.map((m) => (m.id === member.id ? { ...m, status: 'APPROVED' } : m))
+      );
+      Alert.alert('Unbanned', `${member.user?.full_name} can participate again.`);
+    } catch (err) {
+      Alert.alert('Error', err.message || 'Failed to unban member.');
+    } finally {
+      setProcessingId(null);
+    }
+  };
+
+  const handleApprove = async (memberId) => {
+    if (!managingCircle) return;
+    setProcessingId(memberId);
+    try {
+      await communityService.approveMember(managingCircle.id, memberId);
+      setJoinRequests((prev) => prev.filter((r) => r.id !== memberId));
+      Alert.alert('Approved', 'Member has been approved and can now join the circle chat.');
+      loadCircles();
+    } catch (err) {
+      Alert.alert('Error', err.message || 'Unable to approve member.');
+    } finally {
+      setProcessingId(null);
+    }
+  };
+
+  const handleReject = async (memberId) => {
+    if (!managingCircle) return;
+    setProcessingId(memberId);
+    try {
+      await communityService.rejectMember(managingCircle.id, memberId);
+      setJoinRequests((prev) => prev.filter((r) => r.id !== memberId));
+    } catch (err) {
+      Alert.alert('Error', err.message || 'Unable to reject member.');
+    } finally {
+      setProcessingId(null);
+    }
+  };
+
   const handleOpenChat = async (circle) => {
     // Leave previous room if any
     if (activeCircleIdRef.current && activeCircleIdRef.current !== circle.id) {
@@ -175,18 +370,21 @@ export const SafeCirclesScreen = ({ onBack }) => {
     try {
       await socketService.joinCircleRoom(circle.id);
       unsubscribeRef.current = socketService.onNewMessage((msg) => {
-        // Only process messages for the active circle
         if (msg.circle_id === circle.id || msg.circle_id === activeCircleIdRef.current) {
           setMessages((prev) => {
-            // Avoid duplicate if we already have this message (optimistic update)
-            const exists = prev.some((m) => m.id === msg.id);
-            if (exists) {
-              // Replace optimistic message with real one
-              return prev.map((m) =>
-                m.id === msg.id || (m.id?.toString().startsWith('tmp-') && m.content === msg.content)
-                  ? msg
-                  : m
-              );
+            if (prev.some((m) => m.id === msg.id)) {
+              return prev;
+            }
+            const optIdx = prev.findIndex(
+              (m) => String(m.id).startsWith('tmp-') && m.content === msg.content
+            );
+            if (optIdx !== -1) {
+              const updated = [...prev];
+              updated[optIdx] = {
+                ...msg,
+                isMine: msg.sender_id === user?.id || msg.sender?.id === user?.id,
+              };
+              return updated;
             }
             return [...prev, msg];
           });
@@ -225,11 +423,16 @@ export const SafeCirclesScreen = ({ onBack }) => {
     setNewMessage('');
     setSending(true);
     setTimeout(() => flatListRef.current?.scrollToEnd({ animated: true }), 50);
+
     try {
-      await communityService.sendMessage(activeCircle.id, content);
-      // The socket broadcast from server will update the message with real data
+      const realMsg = await communityService.sendMessage(activeCircle.id, content);
+      // Immediately replace optimistic message with confirmed server message
+      if (realMsg) {
+        setMessages((prev) =>
+          prev.map((m) => (m.id === optimisticId ? { ...realMsg, isMine: true } : m))
+        );
+      }
     } catch (e) {
-      // Remove optimistic message on failure
       setMessages((prev) => prev.filter((m) => m.id !== optimisticId));
       setNewMessage(content);
       Alert.alert('Error', 'Failed to send message. Please try again.');
@@ -245,7 +448,11 @@ export const SafeCirclesScreen = ({ onBack }) => {
 
   return (
     <View style={styles.container}>
-      <ScrollView style={styles.scrollView} contentContainerStyle={styles.content}>
+      <ScrollView
+        style={styles.scrollView}
+        contentContainerStyle={styles.content}
+        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.primary} />}
+      >
         <View style={styles.header}>
           {onBack && (
             <TouchableOpacity onPress={onBack} style={styles.backBtn}>
@@ -256,7 +463,9 @@ export const SafeCirclesScreen = ({ onBack }) => {
             <View style={{ flex: 1 }}>
               <Text style={styles.title}>Safe Circles</Text>
               <Text style={styles.subtitle}>
-                Supervised, peer-supported discussion communities for shared healing
+                {isAdminRole
+                  ? 'Administrative oversight: manage membership requests and supervise community discussions'
+                  : 'Supervised, peer-supported discussion communities for shared healing'}
               </Text>
             </View>
             {canCreateCircle && (
@@ -273,11 +482,11 @@ export const SafeCirclesScreen = ({ onBack }) => {
         {/* Real-time indicator */}
         <View style={styles.realtimeBadge}>
           <View style={styles.realtimeDot} />
-          <Text style={styles.realtimeText}>Live Chat</Text>
+          <Text style={styles.realtimeText}>Live Chat & Discussions</Text>
         </View>
 
         {/* Circles List */}
-        {loading ? (
+        {loading && circles.length === 0 ? (
           <Text style={styles.loadingText}>Loading safe circles...</Text>
         ) : circles.length === 0 ? (
           <Card style={styles.emptyCard}>
@@ -292,10 +501,23 @@ export const SafeCirclesScreen = ({ onBack }) => {
             const memberStatus = getMembershipStatus(c);
             const isMember = memberStatus === 'APPROVED' || memberStatus === true;
             const isPending = memberStatus === 'PENDING';
+            const canManage = canManageCircle(c);
+
             return (
               <Card key={c.id} style={styles.circleCard}>
                 <View style={styles.circleHeader}>
-                  <Text style={styles.circleTitle}>{c.name}</Text>
+                  <View style={{ flex: 1, paddingRight: 8 }}>
+                    <Text style={styles.circleTitle}>{c.name}</Text>
+                    {canManage && (
+                      <View style={styles.adminTag}>
+                        <Ionicons name="shield-checkmark" size={12} color={colors.primary} />
+                        <Text style={styles.adminTagText}>
+                          {isAdminRole ? 'Admin Control' : 'Circle Admin'}
+                        </Text>
+                      </View>
+                    )}
+                  </View>
+
                   <View style={styles.memberBadge}>
                     <Ionicons name="people-outline" size={13} color={colors.primary} />
                     <Text style={styles.memberText}>
@@ -307,7 +529,16 @@ export const SafeCirclesScreen = ({ onBack }) => {
                 <Text style={styles.circleDesc}>{c.description}</Text>
 
                 <View style={styles.circleFooter}>
-                  {isPending ? (
+                  {canManage ? (
+                    <Button
+                      title="Manage Circle"
+                      variant="outline"
+                      size="sm"
+                      icon={<Ionicons name="people-circle-outline" size={15} color={colors.primary} />}
+                      onPress={() => handleManageCircle(c)}
+                      style={{ flex: 1 }}
+                    />
+                  ) : isPending ? (
                     <View style={styles.pendingBadge}>
                       <Ionicons name="time-outline" size={14} color="#D97706" />
                       <Text style={styles.pendingText}>Pending Approval</Text>
@@ -318,6 +549,7 @@ export const SafeCirclesScreen = ({ onBack }) => {
                       variant={isMember ? 'outline' : 'primary'}
                       size="sm"
                       onPress={() => handleToggleJoin(c)}
+                      style={{ flex: 1 }}
                     />
                   )}
 
@@ -325,10 +557,12 @@ export const SafeCirclesScreen = ({ onBack }) => {
                     <Button
                       title="Open Chat"
                       size="sm"
+                      variant="primary"
                       icon={
                         <Ionicons name="chatbubble-ellipses-outline" size={15} color="#FFFFFF" />
                       }
                       onPress={() => handleOpenChat(c)}
+                      style={{ flex: 1 }}
                     />
                   )}
                 </View>
@@ -376,6 +610,216 @@ export const SafeCirclesScreen = ({ onBack }) => {
         </View>
       </Modal>
 
+      {/* Manage Members Modal (Admin & Doctor Circle Admins) */}
+      <Modal visible={manageModalVisible} animationType="slide" transparent>
+        <View style={styles.modalOverlay}>
+          <View style={styles.manageModalContent}>
+            <View style={styles.modalHeader}>
+              <View style={{ flex: 1, paddingRight: 8 }}>
+                <Text style={styles.modalTitle} numberOfLines={1}>{managingCircle?.name}</Text>
+                <Text style={styles.modalSub}>
+                  {isAdminRole ? 'Circle Administration & Moderation' : 'Circle Members Management'}
+                </Text>
+              </View>
+              <TouchableOpacity onPress={() => setManageModalVisible(false)}>
+                <Ionicons name="close" size={24} color={colors.text} />
+              </TouchableOpacity>
+            </View>
+
+            {/* Segmented Tabs: Active Members vs Join Requests */}
+            <View style={styles.manageTabRow}>
+              <TouchableOpacity
+                style={[styles.manageTabBtn, manageTab === 'MEMBERS' && styles.manageTabBtnActive]}
+                onPress={() => setManageTab('MEMBERS')}
+                activeOpacity={0.7}
+              >
+                <Text
+                  style={[
+                    styles.manageTabText,
+                    manageTab === 'MEMBERS' && styles.manageTabTextActive,
+                  ]}
+                >
+                  Active Members ({activeMembers.length})
+                </Text>
+              </TouchableOpacity>
+
+              <TouchableOpacity
+                style={[styles.manageTabBtn, manageTab === 'REQUESTS' && styles.manageTabBtnActive]}
+                onPress={() => setManageTab('REQUESTS')}
+                activeOpacity={0.7}
+              >
+                <Text
+                  style={[
+                    styles.manageTabText,
+                    manageTab === 'REQUESTS' && styles.manageTabTextActive,
+                  ]}
+                >
+                  Join Requests ({joinRequests.length})
+                </Text>
+              </TouchableOpacity>
+            </View>
+
+            {/* Tab 1: Active Members (Kick & Ban available) */}
+            {manageTab === 'MEMBERS' && (
+              <>
+                {loadingActiveMembers ? (
+                  <Text style={styles.loadingText}>Loading participants...</Text>
+                ) : activeMembers.length === 0 ? (
+                  <View style={styles.emptyRequests}>
+                    <Ionicons name="people-outline" size={44} color={colors.textMuted} />
+                    <Text style={styles.emptyRequestsTitle}>No Members Yet</Text>
+                    <Text style={styles.emptyRequestsSub}>No participants in this circle.</Text>
+                  </View>
+                ) : (
+                  <FlatList
+                    data={activeMembers}
+                    keyExtractor={(item) => String(item.id)}
+                    showsVerticalScrollIndicator={false}
+                    renderItem={({ item }) => {
+                      const isBanned = item.status === 'BANNED';
+                      const isProcessing = processingId === item.id;
+                      const isSelf =
+                        String(item.user_id) === String(user?.id) ||
+                        String(item.user?.id) === String(user?.id);
+                      const uName = item.user?.full_name || 'Participant';
+                      const uEmail = item.user?.email || '';
+                      const uRole = item.user?.role || item.role || 'MEMBER';
+                      const canModerate = (isAdminRole || canManageCircle(managingCircle || {})) && !isSelf;
+
+                      return (
+                        <View style={styles.memberModerationItem}>
+                          <View
+                            style={[
+                              styles.requestAvatarCircle,
+                              isBanned && { backgroundColor: '#FEE2E2' },
+                            ]}
+                          >
+                            <Text
+                              style={[
+                                styles.requestAvatarText,
+                                isBanned && { color: '#991B1B' },
+                              ]}
+                            >
+                              {uName.charAt(0).toUpperCase()}
+                            </Text>
+                          </View>
+                          <View style={styles.requestInfo}>
+                            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                              <Text style={styles.requestName} numberOfLines={1}>{uName}</Text>
+                              {isSelf && <Text style={styles.selfTag}>(You)</Text>}
+                              <View
+                                style={[
+                                  styles.statusTag,
+                                  isBanned ? styles.statusTagBanned : styles.statusTagActive,
+                                ]}
+                              >
+                                <Text
+                                  style={[
+                                    styles.statusTagText,
+                                    isBanned ? styles.statusTextBanned : styles.statusTextActive,
+                                  ]}
+                                >
+                                  {isBanned ? 'Banned' : 'Active'}
+                                </Text>
+                              </View>
+                            </View>
+                            <Text style={styles.requestEmail} numberOfLines={1}>{uEmail}</Text>
+                            <Text style={{ fontSize: 11, color: colors.textMuted }}>Role: {uRole}</Text>
+                          </View>
+
+                          {canModerate && (
+                            <View style={styles.moderationBtnRow}>
+                              {isBanned ? (
+                                <TouchableOpacity
+                                  style={[styles.moderationActionBtn, styles.unbanActionBtn]}
+                                  disabled={isProcessing}
+                                  onPress={() => handleUnbanMember(item, managingCircle?.id)}
+                                >
+                                  <Ionicons name="checkmark-circle-outline" size={13} color="#FFFFFF" />
+                                  <Text style={styles.moderationBtnText}>Unban</Text>
+                                </TouchableOpacity>
+                              ) : (
+                                <>
+                                  <TouchableOpacity
+                                    style={[styles.moderationActionBtn, styles.kickActionBtn]}
+                                    disabled={isProcessing}
+                                    onPress={() => handleKickMember(item, managingCircle?.id)}
+                                  >
+                                    <Ionicons name="log-out-outline" size={13} color="#D97706" />
+                                    <Text style={styles.kickActionText}>Kick</Text>
+                                  </TouchableOpacity>
+                                  <TouchableOpacity
+                                    style={[styles.moderationActionBtn, styles.banActionBtn]}
+                                    disabled={isProcessing}
+                                    onPress={() => handleBanMember(item, managingCircle?.id)}
+                                  >
+                                    <Ionicons name="ban-outline" size={13} color="#FFFFFF" />
+                                    <Text style={styles.moderationBtnText}>Ban</Text>
+                                  </TouchableOpacity>
+                                </>
+                              )}
+                            </View>
+                          )}
+                        </View>
+                      );
+                    }}
+                  />
+                )}
+              </>
+            )}
+
+            {/* Tab 2: Join Requests */}
+            {manageTab === 'REQUESTS' && (
+              <>
+                {loadingRequests ? (
+                  <Text style={styles.loadingText}>Loading requests...</Text>
+                ) : joinRequests.length === 0 ? (
+                  <View style={styles.emptyRequests}>
+                    <Ionicons name="checkmark-done-circle-outline" size={48} color={colors.success} />
+                    <Text style={styles.emptyRequestsTitle}>No Pending Requests</Text>
+                    <Text style={styles.emptyRequestsSub}>All join requests for this circle have been processed.</Text>
+                  </View>
+                ) : (
+                  <FlatList
+                    data={joinRequests}
+                    keyExtractor={(item) => String(item.id)}
+                    renderItem={({ item }) => (
+                      <View style={styles.requestItem}>
+                        <View style={styles.requestAvatarCircle}>
+                          <Text style={styles.requestAvatarText}>
+                            {item.user?.full_name ? item.user.full_name.charAt(0).toUpperCase() : 'M'}
+                          </Text>
+                        </View>
+                        <View style={styles.requestInfo}>
+                          <Text style={styles.requestName}>{item.user?.full_name || 'Applicant'}</Text>
+                          <Text style={styles.requestEmail}>{item.user?.email || 'Pending approval'}</Text>
+                        </View>
+                        <View style={styles.requestActions}>
+                          <TouchableOpacity
+                            style={[styles.actionBtn, styles.approveBtn]}
+                            disabled={processingId === item.id}
+                            onPress={() => handleApprove(item.id)}
+                          >
+                            <Ionicons name="checkmark" size={18} color="#FFFFFF" />
+                          </TouchableOpacity>
+                          <TouchableOpacity
+                            style={[styles.actionBtn, styles.rejectBtn]}
+                            disabled={processingId === item.id}
+                            onPress={() => handleReject(item.id)}
+                          >
+                            <Ionicons name="close" size={18} color="#FFFFFF" />
+                          </TouchableOpacity>
+                        </View>
+                      </View>
+                    )}
+                  />
+                )}
+              </>
+            )}
+          </View>
+        </View>
+      </Modal>
+
       {/* Real-Time Group Chat Modal */}
       <Modal visible={chatVisible} animationType="slide">
         <KeyboardAvoidingView
@@ -384,16 +828,26 @@ export const SafeCirclesScreen = ({ onBack }) => {
           keyboardVerticalOffset={0}
         >
           <View style={styles.chatHeader}>
-            <TouchableOpacity onPress={handleCloseChat}>
+            <TouchableOpacity onPress={handleCloseChat} style={styles.chatBackBtn}>
               <Ionicons name="arrow-back" size={24} color={colors.text} />
             </TouchableOpacity>
             <View style={styles.chatHeaderTexts}>
-              <Text style={styles.chatTitle}>{activeCircle?.name}</Text>
+              <Text style={styles.chatTitle} numberOfLines={1}>{activeCircle?.name}</Text>
               <View style={styles.chatLiveBadge}>
                 <View style={styles.liveDot} />
                 <Text style={styles.chatSubtitle}>Live · Confidential</Text>
               </View>
             </View>
+
+            {/* View Chat Members & Moderation Button */}
+            <TouchableOpacity
+              style={styles.chatMembersBtn}
+              onPress={() => handleOpenChatMembers(activeCircle)}
+              activeOpacity={0.7}
+            >
+              <Ionicons name="people-outline" size={18} color={colors.primary} />
+              <Text style={styles.chatMembersBtnText}>Members</Text>
+            </TouchableOpacity>
           </View>
 
           <FlatList
@@ -451,6 +905,129 @@ export const SafeCirclesScreen = ({ onBack }) => {
           </View>
         </KeyboardAvoidingView>
       </Modal>
+
+      {/* Real-Time Chat Members & Moderation Modal */}
+      <Modal visible={chatMembersModalVisible} animationType="slide" transparent>
+        <View style={styles.modalOverlay}>
+          <View style={styles.manageModalContent}>
+            <View style={styles.modalHeader}>
+              <View style={{ flex: 1, paddingRight: 8 }}>
+                <Text style={styles.modalTitle} numberOfLines={1}>{activeCircle?.name}</Text>
+                <Text style={styles.modalSub}>
+                  Live Chat Members ({chatMembers.length}) {isAdminRole ? '· Admin Moderation' : ''}
+                </Text>
+              </View>
+              <TouchableOpacity onPress={() => setChatMembersModalVisible(false)}>
+                <Ionicons name="close" size={24} color={colors.text} />
+              </TouchableOpacity>
+            </View>
+
+            {loadingChatMembers ? (
+              <Text style={styles.loadingText}>Loading chat members...</Text>
+            ) : chatMembers.length === 0 ? (
+              <View style={styles.emptyRequests}>
+                <Ionicons name="people-outline" size={44} color={colors.textMuted} />
+                <Text style={styles.emptyRequestsTitle}>No Other Members</Text>
+                <Text style={styles.emptyRequestsSub}>You are currently the only member in this chat.</Text>
+              </View>
+            ) : (
+              <FlatList
+                data={chatMembers}
+                keyExtractor={(item) => String(item.id)}
+                showsVerticalScrollIndicator={false}
+                renderItem={({ item }) => {
+                  const isBanned = item.status === 'BANNED';
+                  const isProcessing = processingId === item.id;
+                  const isSelf =
+                    String(item.user_id) === String(user?.id) ||
+                    String(item.user?.id) === String(user?.id);
+                  const uName = item.user?.full_name || 'Participant';
+                  const uEmail = item.user?.email || '';
+                  const uRole = item.user?.role || item.role || 'MEMBER';
+                  const canModerate = (isAdminRole || canManageCircle(activeCircle || {})) && !isSelf;
+
+                  return (
+                    <View style={styles.memberModerationItem}>
+                      <View
+                        style={[
+                          styles.requestAvatarCircle,
+                          isBanned && { backgroundColor: '#FEE2E2' },
+                        ]}
+                      >
+                        <Text
+                          style={[
+                            styles.requestAvatarText,
+                            isBanned && { color: '#991B1B' },
+                          ]}
+                        >
+                          {uName.charAt(0).toUpperCase()}
+                        </Text>
+                      </View>
+                      <View style={styles.requestInfo}>
+                        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                          <Text style={styles.requestName} numberOfLines={1}>{uName}</Text>
+                          {isSelf && <Text style={styles.selfTag}>(You)</Text>}
+                          <View
+                            style={[
+                              styles.statusTag,
+                              isBanned ? styles.statusTagBanned : styles.statusTagActive,
+                            ]}
+                          >
+                            <Text
+                              style={[
+                                styles.statusTagText,
+                                isBanned ? styles.statusTextBanned : styles.statusTextActive,
+                              ]}
+                            >
+                              {isBanned ? 'Banned' : 'Active'}
+                            </Text>
+                          </View>
+                        </View>
+                        <Text style={styles.requestEmail} numberOfLines={1}>{uEmail}</Text>
+                        <Text style={{ fontSize: 11, color: colors.textMuted }}>Role: {uRole}</Text>
+                      </View>
+
+                      {canModerate && (
+                        <View style={styles.moderationBtnRow}>
+                          {isBanned ? (
+                            <TouchableOpacity
+                              style={[styles.moderationActionBtn, styles.unbanActionBtn]}
+                              disabled={isProcessing}
+                              onPress={() => handleUnbanMember(item, activeCircle?.id)}
+                            >
+                              <Ionicons name="checkmark-circle-outline" size={13} color="#FFFFFF" />
+                              <Text style={styles.moderationBtnText}>Unban</Text>
+                            </TouchableOpacity>
+                          ) : (
+                            <>
+                              <TouchableOpacity
+                                style={[styles.moderationActionBtn, styles.kickActionBtn]}
+                                disabled={isProcessing}
+                                onPress={() => handleKickMember(item, activeCircle?.id)}
+                              >
+                                <Ionicons name="log-out-outline" size={13} color="#D97706" />
+                                <Text style={styles.kickActionText}>Kick</Text>
+                              </TouchableOpacity>
+                              <TouchableOpacity
+                                style={[styles.moderationActionBtn, styles.banActionBtn]}
+                                disabled={isProcessing}
+                                onPress={() => handleBanMember(item, activeCircle?.id)}
+                              >
+                                <Ionicons name="ban-outline" size={13} color="#FFFFFF" />
+                                <Text style={styles.moderationBtnText}>Ban</Text>
+                              </TouchableOpacity>
+                            </>
+                          )}
+                        </View>
+                      )}
+                    </View>
+                  );
+                }}
+              />
+            )}
+          </View>
+        </View>
+      </Modal>
     </View>
   );
 };
@@ -468,60 +1045,7 @@ const styles = StyleSheet.create({
     paddingBottom: 40,
   },
   header: {
-    marginBottom: 12,
-  },
-  headerRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'flex-start',
-    gap: 12,
-  },
-  realtimeBadge: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    marginBottom: 16,
-    backgroundColor: '#DCFCE7',
-    alignSelf: 'flex-start',
-    paddingHorizontal: 10,
-    paddingVertical: 5,
-    borderRadius: 20,
-    borderWidth: 1,
-    borderColor: '#86EFAC',
-  },
-  realtimeDot: {
-    width: 7,
-    height: 7,
-    borderRadius: 4,
-    backgroundColor: '#16A34A',
-  },
-  realtimeText: {
-    fontSize: 11,
-    fontWeight: '700',
-    color: '#15803D',
-  },
-  modalOverlay: {
-    flex: 1,
-    backgroundColor: 'rgba(15, 23, 42, 0.4)',
-    justifyContent: 'flex-end',
-  },
-  modalContent: {
-    backgroundColor: colors.surface,
-    borderTopLeftRadius: 24,
-    borderTopRightRadius: 24,
-    padding: 24,
-    paddingBottom: 40,
-  },
-  modalHeader: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    marginBottom: 16,
-  },
-  modalTitle: {
-    fontSize: 18,
-    fontWeight: '800',
-    color: colors.text,
+    marginBottom: 20,
   },
   backBtn: {
     alignSelf: 'flex-start',
@@ -535,8 +1059,14 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: colors.border,
   },
+  headerRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'flex-start',
+    gap: 12,
+  },
   title: {
-    fontSize: 26,
+    fontSize: 24,
     fontWeight: '800',
     color: colors.text,
   },
@@ -544,61 +1074,102 @@ const styles = StyleSheet.create({
     fontSize: 13,
     color: colors.textSecondary,
     marginTop: 4,
+    lineHeight: 18,
+  },
+  realtimeBadge: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    backgroundColor: '#ECFDF5',
+    paddingVertical: 5,
+    paddingHorizontal: 12,
+    borderRadius: 12,
+    alignSelf: 'flex-start',
+    marginBottom: 16,
+    borderWidth: 1,
+    borderColor: '#A7F3D0',
+  },
+  realtimeDot: {
+    width: 7,
+    height: 7,
+    borderRadius: 3.5,
+    backgroundColor: colors.emerald,
+  },
+  realtimeText: {
+    fontSize: 11,
+    color: '#065F46',
+    fontWeight: '700',
   },
   loadingText: {
     textAlign: 'center',
     color: colors.textSecondary,
-    marginTop: 20,
+    marginTop: 30,
   },
   emptyCard: {
     alignItems: 'center',
-    padding: 26,
-    borderWidth: 1,
-    borderColor: colors.border,
+    padding: 30,
+    borderRadius: 20,
   },
   emptyTitle: {
-    fontSize: 16,
+    fontSize: 18,
     fontWeight: '700',
     color: colors.text,
-    marginTop: 8,
-    marginBottom: 4,
+    marginTop: 12,
+    marginBottom: 6,
   },
   emptyDesc: {
     fontSize: 13,
     color: colors.textSecondary,
     textAlign: 'center',
+    lineHeight: 18,
   },
   circleCard: {
     marginBottom: 16,
     padding: 18,
+    borderRadius: 20,
     borderWidth: 1,
     borderColor: colors.border,
   },
   circleHeader: {
     flexDirection: 'row',
     justifyContent: 'space-between',
-    alignItems: 'center',
+    alignItems: 'flex-start',
     marginBottom: 8,
   },
   circleTitle: {
     fontSize: 17,
     fontWeight: '700',
     color: colors.text,
-    flex: 1,
+  },
+  adminTag: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    backgroundColor: colors.primaryMuted,
+    paddingHorizontal: 8,
+    paddingVertical: 2,
+    borderRadius: 8,
+    marginTop: 4,
+    alignSelf: 'flex-start',
+  },
+  adminTagText: {
+    fontSize: 11,
+    fontWeight: '700',
+    color: colors.primary,
   },
   memberBadge: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: colors.primaryMuted,
-    paddingHorizontal: 8,
-    paddingVertical: 3,
-    borderRadius: 8,
     gap: 4,
+    backgroundColor: colors.surfaceElevated,
+    paddingVertical: 4,
+    paddingHorizontal: 8,
+    borderRadius: 8,
   },
   memberText: {
-    fontSize: 11,
-    color: colors.primary,
-    fontWeight: '700',
+    fontSize: 12,
+    color: colors.textSecondary,
+    fontWeight: '600',
   },
   circleDesc: {
     fontSize: 13,
@@ -608,27 +1179,128 @@ const styles = StyleSheet.create({
   },
   circleFooter: {
     flexDirection: 'row',
-    justifyContent: 'flex-start',
+    alignItems: 'center',
     gap: 10,
-    borderTopWidth: 1,
-    borderTopColor: colors.borderLight,
-    paddingTop: 12,
+    marginTop: 4,
   },
   pendingBadge: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
     backgroundColor: '#FEF3C7',
-    paddingHorizontal: 12,
     paddingVertical: 8,
+    paddingHorizontal: 12,
     borderRadius: 10,
-    borderWidth: 1,
-    borderColor: '#FDE68A',
+    flex: 1,
+    justifyContent: 'center',
   },
   pendingText: {
     fontSize: 12,
-    fontWeight: '600',
+    fontWeight: '700',
     color: '#D97706',
+  },
+  modalOverlay: {
+    flex: 1,
+    backgroundColor: 'rgba(0,0,0,0.5)',
+    justifyContent: 'flex-end',
+  },
+  modalContent: {
+    backgroundColor: colors.surface,
+    borderTopLeftRadius: 24,
+    borderTopRightRadius: 24,
+    padding: 24,
+  },
+  modalHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: 18,
+  },
+  modalTitle: {
+    fontSize: 18,
+    fontWeight: '800',
+    color: colors.text,
+  },
+  modalSub: {
+    fontSize: 12,
+    color: colors.textSecondary,
+    marginTop: 2,
+  },
+  manageModalContent: {
+    backgroundColor: colors.surface,
+    borderTopLeftRadius: 24,
+    borderTopRightRadius: 24,
+    padding: 24,
+    maxHeight: '80%',
+    minHeight: 320,
+  },
+  emptyRequests: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingVertical: 36,
+  },
+  emptyRequestsTitle: {
+    fontSize: 16,
+    fontWeight: '700',
+    color: colors.text,
+    marginTop: 10,
+  },
+  emptyRequestsSub: {
+    fontSize: 13,
+    color: colors.textSecondary,
+    textAlign: 'center',
+    marginTop: 4,
+  },
+  requestItem: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingVertical: 12,
+    borderBottomWidth: 1,
+    borderBottomColor: colors.borderLight,
+    gap: 12,
+  },
+  requestAvatarCircle: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    backgroundColor: colors.primaryMuted,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  requestAvatarText: {
+    fontSize: 16,
+    fontWeight: '700',
+    color: colors.primary,
+  },
+  requestInfo: {
+    flex: 1,
+  },
+  requestName: {
+    fontSize: 14,
+    fontWeight: '700',
+    color: colors.text,
+  },
+  requestEmail: {
+    fontSize: 12,
+    color: colors.textSecondary,
+    marginTop: 2,
+  },
+  requestActions: {
+    flexDirection: 'row',
+    gap: 8,
+  },
+  actionBtn: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  approveBtn: {
+    backgroundColor: colors.success,
+  },
+  rejectBtn: {
+    backgroundColor: colors.danger,
   },
   chatContainer: {
     flex: 1,
@@ -637,44 +1309,52 @@ const styles = StyleSheet.create({
   chatHeader: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 14,
-    paddingHorizontal: 20,
-    paddingTop: 50,
-    paddingBottom: 16,
+    paddingHorizontal: 16,
+    paddingTop: Platform.OS === 'ios' ? 50 : 20,
+    paddingBottom: 14,
     backgroundColor: colors.surface,
     borderBottomWidth: 1,
     borderBottomColor: colors.border,
+    gap: 12,
+  },
+  chatBackBtn: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   chatHeaderTexts: {
     flex: 1,
   },
   chatTitle: {
-    fontSize: 17,
+    fontSize: 16,
     fontWeight: '800',
     color: colors.text,
   },
   chatLiveBadge: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 5,
+    gap: 6,
     marginTop: 2,
   },
   liveDot: {
-    width: 6,
-    height: 6,
-    borderRadius: 3,
-    backgroundColor: '#16A34A',
+    width: 7,
+    height: 7,
+    borderRadius: 3.5,
+    backgroundColor: colors.emerald,
   },
   chatSubtitle: {
-    fontSize: 12,
+    fontSize: 11,
     color: colors.textSecondary,
+    fontWeight: '600',
   },
   messagesList: {
     padding: 16,
-    paddingBottom: 10,
-    gap: 10,
+    paddingBottom: 24,
   },
   msgWrapper: {
+    marginBottom: 12,
     maxWidth: '80%',
   },
   msgWrapperLeft: {
@@ -682,27 +1362,29 @@ const styles = StyleSheet.create({
   },
   msgWrapperRight: {
     alignSelf: 'flex-end',
+    alignItems: 'flex-end',
   },
   msgSender: {
     fontSize: 11,
-    fontWeight: '700',
-    color: colors.primary,
+    color: colors.textSecondary,
+    fontWeight: '600',
     marginBottom: 3,
     marginLeft: 4,
   },
   msgBubble: {
-    padding: 12,
+    paddingVertical: 10,
+    paddingHorizontal: 14,
     borderRadius: 16,
-  },
-  msgBubbleOther: {
-    backgroundColor: colors.surface,
-    borderWidth: 1,
-    borderColor: colors.border,
-    borderTopLeftRadius: 4,
   },
   msgBubbleMine: {
     backgroundColor: colors.primary,
-    borderTopRightRadius: 4,
+    borderBottomRightRadius: 4,
+  },
+  msgBubbleOther: {
+    backgroundColor: colors.surface,
+    borderBottomLeftRadius: 4,
+    borderWidth: 1,
+    borderColor: colors.border,
   },
   msgContent: {
     fontSize: 14,
@@ -715,15 +1397,14 @@ const styles = StyleSheet.create({
   msgSending: {
     fontSize: 10,
     color: colors.textMuted,
-    textAlign: 'right',
     marginTop: 2,
-    marginRight: 4,
+    fontStyle: 'italic',
   },
   chatInputRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    padding: 12,
-    paddingBottom: Platform.OS === 'ios' ? 30 : 16,
+    paddingHorizontal: 16,
+    paddingVertical: 10,
     backgroundColor: colors.surface,
     borderTopWidth: 1,
     borderTopColor: colors.border,
@@ -743,5 +1424,115 @@ const styles = StyleSheet.create({
   },
   sendBtnDisabled: {
     opacity: 0.5,
+  },
+  chatMembersBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    backgroundColor: colors.primaryMuted,
+    paddingVertical: 6,
+    paddingHorizontal: 10,
+    borderRadius: 14,
+    borderWidth: 1,
+    borderColor: colors.border,
+  },
+  chatMembersBtnText: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: colors.primary,
+  },
+  manageTabRow: {
+    flexDirection: 'row',
+    gap: 6,
+    backgroundColor: '#EEF4F2',
+    padding: 4,
+    borderRadius: 14,
+    marginBottom: 14,
+  },
+  manageTabBtn: {
+    flex: 1,
+    paddingVertical: 8,
+    borderRadius: 10,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  manageTabBtnActive: {
+    backgroundColor: colors.primary,
+  },
+  manageTabText: {
+    fontSize: 12,
+    fontWeight: '600',
+    color: colors.textSecondary,
+  },
+  manageTabTextActive: {
+    color: '#FFFFFF',
+    fontWeight: '800',
+  },
+  memberModerationItem: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingVertical: 10,
+    borderBottomWidth: 1,
+    borderBottomColor: colors.borderLight,
+  },
+  selfTag: {
+    fontSize: 11,
+    fontWeight: '700',
+    color: colors.primary,
+  },
+  statusTag: {
+    paddingVertical: 2,
+    paddingHorizontal: 6,
+    borderRadius: 6,
+  },
+  statusTagActive: {
+    backgroundColor: '#DCFCE7',
+  },
+  statusTagBanned: {
+    backgroundColor: '#FEE2E2',
+  },
+  statusTagText: {
+    fontSize: 9.5,
+    fontWeight: '800',
+  },
+  statusTextActive: {
+    color: '#166534',
+  },
+  statusTextBanned: {
+    color: '#991B1B',
+  },
+  moderationBtnRow: {
+    flexDirection: 'row',
+    gap: 6,
+    alignItems: 'center',
+  },
+  moderationActionBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 3,
+    paddingVertical: 5,
+    paddingHorizontal: 8,
+    borderRadius: 6,
+  },
+  kickActionBtn: {
+    backgroundColor: '#FEF3C7',
+    borderWidth: 1,
+    borderColor: '#FDE68A',
+  },
+  kickActionText: {
+    fontSize: 11,
+    fontWeight: '700',
+    color: '#D97706',
+  },
+  banActionBtn: {
+    backgroundColor: '#DC2626',
+  },
+  unbanActionBtn: {
+    backgroundColor: colors.primary,
+  },
+  moderationBtnText: {
+    fontSize: 11,
+    fontWeight: '700',
+    color: '#FFFFFF',
   },
 });

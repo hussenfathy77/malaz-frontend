@@ -3,7 +3,7 @@ import {
   View, Text, StyleSheet, TouchableOpacity, Alert,
   ActivityIndicator, Modal, ScrollView, Platform, Dimensions
 } from 'react-native';
-import MapView, { Marker, Circle, PROVIDER_GOOGLE } from 'react-native-maps';
+import { MapView, Marker, Circle, PROVIDER_GOOGLE } from '../../components/common/NativeMap';
 import * as Location from 'expo-location';
 import { Ionicons } from '@expo/vector-icons';
 import { colors } from '../../theme/colors';
@@ -24,7 +24,7 @@ export const NearbyDoctorsScreen = ({ onBack, onBookDoctor }) => {
   const [selectedDoctor, setSelectedDoctor] = useState(null);
   const [detailVisible, setDetailVisible] = useState(false);
   const [radiusKm, setRadiusKm] = useState(DEFAULT_RADIUS_KM);
-  const [viewMode, setViewMode] = useState('map'); // 'map' | 'list'
+  const [viewMode, setViewMode] = useState(Platform.OS === 'web' || !MapView ? 'list' : 'map'); // 'map' | 'list'
 
   const fetchNearbyDoctors = useCallback(async (lat, lng, km) => {
     try {
@@ -158,17 +158,19 @@ export const NearbyDoctorsScreen = ({ onBack, onBookDoctor }) => {
             {nearbyDoctors.length} doctor{nearbyDoctors.length !== 1 ? 's' : ''} within {radiusKm} km
           </Text>
         </View>
-        <TouchableOpacity
-          style={styles.centerBtn}
-          onPress={() => setViewMode(viewMode === 'map' ? 'list' : 'map')}
-        >
-          <Ionicons
-            name={viewMode === 'map' ? 'list-outline' : 'map-outline'}
-            size={20}
-            color={colors.primary}
-          />
-        </TouchableOpacity>
-        {viewMode === 'map' && (
+        {MapView && (
+          <TouchableOpacity
+            style={styles.centerBtn}
+            onPress={() => setViewMode(viewMode === 'map' ? 'list' : 'map')}
+          >
+            <Ionicons
+              name={viewMode === 'map' ? 'list-outline' : 'map-outline'}
+              size={20}
+              color={colors.primary}
+            />
+          </TouchableOpacity>
+        )}
+        {viewMode === 'map' && MapView && (
           <TouchableOpacity style={styles.centerBtn} onPress={handleCenterOnMe}>
             <Ionicons name="locate-outline" size={20} color={colors.primary} />
           </TouchableOpacity>
@@ -192,7 +194,7 @@ export const NearbyDoctorsScreen = ({ onBack, onBookDoctor }) => {
       </View>
 
       {/* View Content: Map View or List View */}
-      {viewMode === 'map' ? (
+      {viewMode === 'map' && MapView ? (
         <>
           <MapView
             ref={mapRef}

@@ -55,7 +55,11 @@ export const BottomBar = ({ currentScreen, onNavigate }) => {
               size={22}
               color={isActive ? colors.primary : colors.textMuted}
             />
-            <Text style={[styles.tabLabel, isActive && styles.tabLabelActive]}>
+            <Text
+              numberOfLines={1}
+              ellipsizeMode="tail"
+              style={[styles.tabLabel, isActive && styles.tabLabelActive]}
+            >
               {tab.label}
             </Text>
           </TouchableOpacity>
@@ -71,8 +75,8 @@ const styles = StyleSheet.create({
     backgroundColor: colors.surface,
     borderTopWidth: 1,
     borderTopColor: colors.border,
-    paddingVertical: 10,
-    paddingHorizontal: 8,
+    paddingVertical: 8,
+    paddingHorizontal: 4,
     justifyContent: 'space-around',
     alignItems: 'center',
   },
@@ -80,12 +84,16 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     flex: 1,
+    minWidth: 0,
+    paddingHorizontal: 1,
   },
   tabLabel: {
-    fontSize: 11,
+    fontSize: 10,
     color: colors.textMuted,
-    marginTop: 4,
+    marginTop: 3,
     fontWeight: '600',
+    textAlign: 'center',
+    letterSpacing: -0.2,
   },
   tabLabelActive: {
     color: colors.primary,

@@ -11,6 +11,7 @@ import { appointmentService } from '../../services/appointmentService';
 export const DoctorHomeScreen = ({ onNavigate }) => {
   const { user } = useAuth();
   const [appointments, setAppointments] = useState([]);
+
   useEffect(() => {
     appointmentService.getMyAppointments()
       .then((data) => setAppointments(data || []))
@@ -19,9 +20,10 @@ export const DoctorHomeScreen = ({ onNavigate }) => {
 
   const pendingCount = appointments.filter(a => a.status === 'PENDING').length;
   const confirmedCount = appointments.filter(a => a.status === 'CONFIRMED').length;
+  const clinicAddress = user?.doctor_profile?.address || user?.address;
 
   return (
-    <ScrollView style={styles.container} contentContainerStyle={styles.content}>
+    <ScrollView style={styles.container} contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
       {/* Doctor Header Banner */}
       <View style={styles.header}>
         <View style={styles.statusRow}>
@@ -39,9 +41,9 @@ export const DoctorHomeScreen = ({ onNavigate }) => {
           <View style={styles.unverifiedRow}>
             <Ionicons name="time" size={24} color="#D97706" />
             <View style={{ flex: 1 }}>
-              <Text style={styles.unverifiedTitle}>حسابك قيد المراجعة والاعتماد</Text>
+              <Text style={styles.unverifiedTitle}>Account Under Review & Verification</Text>
               <Text style={styles.unverifiedDesc}>
-                تم استلام بياناتك وشهادتك بنجاح. لن يظهر ملفك للمرضى للحجز أو على الخريطة حتى يتم مراجعة الشهادة واعتماد حسابك من قبل إدارة ملاذ.
+                Your credentials and medical license have been received. Your profile will be visible to patients and available for offline/online bookings once approved by the Malaz administration team.
               </Text>
             </View>
           </View>
@@ -62,10 +64,10 @@ export const DoctorHomeScreen = ({ onNavigate }) => {
 
         <Card style={styles.statCard}>
           <Text style={[styles.statVal, { color: '#F59E0B' }]}>
-              {user?.doctor_profile?.avg_rating != null
-                ? Number(user.doctor_profile.avg_rating).toFixed(1) + ' ★'
-                : '— ★'}
-            </Text>
+            {user?.doctor_profile?.avg_rating != null
+              ? Number(user.doctor_profile.avg_rating).toFixed(1) + ' ★'
+              : '5.0 ★'}
+          </Text>
           <Text style={styles.statLabel}>Avg Rating</Text>
         </Card>
       </View>
@@ -74,7 +76,7 @@ export const DoctorHomeScreen = ({ onNavigate }) => {
       <Card style={styles.alertCard}>
         <View style={styles.alertHeader}>
           <View style={styles.alertIconCircle}>
-            <Ionicons name="time-outline" size={24} color={colors.primary} />
+            <Ionicons name="time-outline" size={22} color={colors.primary} />
           </View>
           <View style={styles.alertTexts}>
             <Text style={styles.alertTitle}>Consultation Schedule</Text>
@@ -90,55 +92,90 @@ export const DoctorHomeScreen = ({ onNavigate }) => {
         />
       </Card>
 
-      {/* Doctor Quick Tools Grid */}
+      {/* Clinic Geolocation & Offline Booking Card */}
+      <Card style={styles.locationCard}>
+        <View style={styles.locationHeader}>
+          <View style={[styles.alertIconCircle, { backgroundColor: '#ECFDF5' }]}>
+            <Ionicons name="location-outline" size={22} color={colors.emerald} />
+          </View>
+          <View style={styles.alertTexts}>
+            <Text style={styles.alertTitle}>Clinic Location & Offline Booking</Text>
+            <Text style={styles.alertSubtitle} numberOfLines={2}>
+              {clinicAddress ? clinicAddress : 'Add your physical clinic address & GPS coordinates so patients can book in-person consultations.'}
+            </Text>
+          </View>
+        </View>
+        <Button
+          title={clinicAddress ? 'Update Clinic Location' : 'Set Clinic Geolocation'}
+          onPress={() => onNavigate('profile')}
+          size="sm"
+          variant="outline"
+          icon={<Ionicons name="map-outline" size={15} color={colors.primary} />}
+          style={styles.alertBtn}
+        />
+      </Card>
+
+      {/* Doctor Clinical Management - Stacked Vertically */}
       <Text style={styles.sectionHeading}>Clinical Management</Text>
-      <View style={styles.grid}>
+      <View style={styles.verticalList}>
         <TouchableOpacity
-          style={styles.gridItem}
+          style={styles.listItem}
           onPress={() => onNavigate('doctor-appointments')}
           activeOpacity={0.8}
         >
           <View style={[styles.iconCircle, { backgroundColor: colors.primaryMuted }]}>
-            <Ionicons name="calendar" size={24} color={colors.primary} />
+            <Ionicons name="calendar" size={22} color={colors.primary} />
           </View>
-          <Text style={styles.gridTitle}>Appointments</Text>
-          <Text style={styles.gridDesc}>Accept, manage & update rooms</Text>
+          <View style={styles.itemContent}>
+            <Text style={styles.itemTitle}>Appointments</Text>
+            <Text style={styles.itemDesc}>Accept, manage and update patient consultation rooms</Text>
+          </View>
+          <Ionicons name="chevron-forward" size={18} color={colors.textMuted} />
         </TouchableOpacity>
 
         <TouchableOpacity
-          style={styles.gridItem}
+          style={styles.listItem}
           onPress={() => onNavigate('clinical-notes')}
           activeOpacity={0.8}
         >
           <View style={[styles.iconCircle, { backgroundColor: '#EEF2FF' }]}>
-            <Ionicons name="document-text" size={24} color={colors.secondary} />
+            <Ionicons name="document-text" size={22} color={colors.secondary} />
           </View>
-          <Text style={styles.gridTitle}>Clinical Notes</Text>
-          <Text style={styles.gridDesc}>Secure patient diagnosis & records</Text>
+          <View style={styles.itemContent}>
+            <Text style={styles.itemTitle}>Clinical Notes</Text>
+            <Text style={styles.itemDesc}>Secure patient diagnoses, treatment plans and records</Text>
+          </View>
+          <Ionicons name="chevron-forward" size={18} color={colors.textMuted} />
         </TouchableOpacity>
 
         <TouchableOpacity
-          style={styles.gridItem}
+          style={styles.listItem}
           onPress={() => onNavigate('doctor-patients')}
           activeOpacity={0.8}
         >
           <View style={[styles.iconCircle, { backgroundColor: '#DCFCE7' }]}>
-            <Ionicons name="people" size={24} color={colors.success} />
+            <Ionicons name="people" size={22} color={colors.success} />
           </View>
-          <Text style={styles.gridTitle}>My Patients</Text>
-          <Text style={styles.gridDesc}>Patient roster & health records</Text>
+          <View style={styles.itemContent}>
+            <Text style={styles.itemTitle}>My Patients</Text>
+            <Text style={styles.itemDesc}>Access patient medical records, journals and mood history</Text>
+          </View>
+          <Ionicons name="chevron-forward" size={18} color={colors.textMuted} />
         </TouchableOpacity>
 
         <TouchableOpacity
-          style={styles.gridItem}
+          style={styles.listItem}
           onPress={() => onNavigate('doctor-circles')}
           activeOpacity={0.8}
         >
           <View style={[styles.iconCircle, { backgroundColor: '#FDF4FF' }]}>
-            <Ionicons name="people-circle" size={24} color="#A855F7" />
+            <Ionicons name="people-circle" size={22} color="#A855F7" />
           </View>
-          <Text style={styles.gridTitle}>Safe Circles</Text>
-          <Text style={styles.gridDesc}>Manage support communities</Text>
+          <View style={styles.itemContent}>
+            <Text style={styles.itemTitle}>Safe Circles</Text>
+            <Text style={styles.itemDesc}>Manage communities, approve members and join live chats</Text>
+          </View>
+          <Ionicons name="chevron-forward" size={18} color={colors.textMuted} />
         </TouchableOpacity>
       </View>
     </ScrollView>
@@ -182,6 +219,7 @@ const styles = StyleSheet.create({
     flex: 1,
     alignItems: 'center',
     padding: 14,
+    borderRadius: 18,
     borderWidth: 1,
     borderColor: colors.border,
   },
@@ -198,7 +236,15 @@ const styles = StyleSheet.create({
   },
   alertCard: {
     padding: 16,
-    marginBottom: 24,
+    borderRadius: 18,
+    marginBottom: 14,
+    borderWidth: 1,
+    borderColor: colors.border,
+  },
+  locationCard: {
+    padding: 16,
+    borderRadius: 18,
+    marginBottom: 22,
     borderWidth: 1,
     borderColor: colors.border,
   },
@@ -208,10 +254,16 @@ const styles = StyleSheet.create({
     gap: 12,
     marginBottom: 12,
   },
+  locationHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    marginBottom: 12,
+  },
   alertIconCircle: {
-    width: 44,
-    height: 44,
-    borderRadius: 22,
+    width: 42,
+    height: 42,
+    borderRadius: 12,
     backgroundColor: colors.primaryMuted,
     alignItems: 'center',
     justifyContent: 'center',
@@ -228,6 +280,7 @@ const styles = StyleSheet.create({
     fontSize: 12,
     color: colors.textSecondary,
     marginTop: 2,
+    lineHeight: 16,
   },
   alertBtn: {
     marginTop: 4,
@@ -238,33 +291,42 @@ const styles = StyleSheet.create({
     color: colors.text,
     marginBottom: 12,
   },
-  grid: {
-    flexDirection: 'row',
-    gap: 12,
+  verticalList: {
+    flexDirection: 'column',
+    gap: 10,
   },
-  gridItem: {
-    flex: 1,
+  listItem: {
+    flexDirection: 'row',
+    alignItems: 'center',
     backgroundColor: colors.surface,
     padding: 16,
-    borderRadius: 14,
+    borderRadius: 18,
     borderWidth: 1,
     borderColor: colors.border,
+    gap: 14,
+    shadowColor: '#122A26',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.04,
+    shadowRadius: 6,
+    elevation: 2,
   },
   iconCircle: {
-    width: 44,
-    height: 44,
-    borderRadius: 12,
+    width: 46,
+    height: 46,
+    borderRadius: 14,
     alignItems: 'center',
     justifyContent: 'center',
-    marginBottom: 10,
   },
-  gridTitle: {
+  itemContent: {
+    flex: 1,
+  },
+  itemTitle: {
     fontSize: 15,
     fontWeight: '700',
     color: colors.text,
-    marginBottom: 2,
+    marginBottom: 3,
   },
-  gridDesc: {
+  itemDesc: {
     fontSize: 12,
     color: colors.textSecondary,
     lineHeight: 16,
@@ -275,6 +337,7 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     marginBottom: 16,
     padding: 14,
+    borderRadius: 16,
   },
   unverifiedRow: {
     flexDirection: 'row',

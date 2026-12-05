@@ -38,7 +38,6 @@ export const AuthProvider = ({ children }) => {
   }, []);
 
   const login = async (email, password) => {
-    setIsLoading(true);
     try {
       const res = await authService.login(email, password);
       if (res.success) {
@@ -49,13 +48,10 @@ export const AuthProvider = ({ children }) => {
       return { success: false, message: res.message || 'Login failed' };
     } catch (err) {
       return { success: false, message: err.message || 'Login failed' };
-    } finally {
-      setIsLoading(false);
     }
   };
 
   const register = async (formData) => {
-    setIsLoading(true);
     try {
       const res = await authService.register(formData);
       if (res.success) {
@@ -66,8 +62,6 @@ export const AuthProvider = ({ children }) => {
       return { success: false, message: res.message || 'Registration failed' };
     } catch (err) {
       return { success: false, message: err.message || 'Registration failed' };
-    } finally {
-      setIsLoading(false);
     }
   };
 
