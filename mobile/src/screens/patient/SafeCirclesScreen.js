@@ -20,12 +20,16 @@ import { InputField } from '../../components/common/InputField';
 import { communityService } from '../../services/communityService';
 import { socketService } from '../../services/socketService';
 import { useAuth } from '../../context/AuthContext';
+import { useLanguage } from '../../context/LanguageContext';
+import { CircleMeetingModal } from '../../components/video/CircleMeetingModal';
 
 export const SafeCirclesScreen = ({ onBack }) => {
   const { user, role } = useAuth();
+  const { isArabic } = useLanguage();
   const [circles, setCircles] = useState([]);
   const [activeCircle, setActiveCircle] = useState(null);
   const [chatVisible, setChatVisible] = useState(false);
+  const [meetingVisible, setMeetingVisible] = useState(false);
   const [messages, setMessages] = useState([]);
   const [newMessage, setNewMessage] = useState('');
   const [loading, setLoading] = useState(false);
@@ -461,16 +465,20 @@ export const SafeCirclesScreen = ({ onBack }) => {
           )}
           <View style={styles.headerRow}>
             <View style={{ flex: 1 }}>
-              <Text style={styles.title}>Safe Circles</Text>
+              <Text style={styles.title}>{isArabic ? 'دوائر الدعم الآمنة' : 'Safe Circles'}</Text>
               <Text style={styles.subtitle}>
                 {isAdminRole
-                  ? 'Administrative oversight: manage membership requests and supervise community discussions'
+                  ? isArabic
+                    ? 'إشراف إداري: إدارة طلبات الانضمام ومتابعة النقاشات'
+                    : 'Administrative oversight: manage membership requests and supervise community discussions'
+                  : isArabic
+                  ? 'مجتمعات نقاش آمنة ومُشرف عليها للدعم النفسي المشترك'
                   : 'Supervised, peer-supported discussion communities for shared healing'}
               </Text>
             </View>
             {canCreateCircle && (
               <Button
-                title="Create"
+                title={isArabic ? 'إنشاء' : 'Create'}
                 size="sm"
                 icon={<Ionicons name="add" size={16} color="#FFFFFF" />}
                 onPress={() => setCreateModalVisible(true)}
@@ -482,18 +490,26 @@ export const SafeCirclesScreen = ({ onBack }) => {
         {/* Real-time indicator */}
         <View style={styles.realtimeBadge}>
           <View style={styles.realtimeDot} />
-          <Text style={styles.realtimeText}>Live Chat & Discussions</Text>
+          <Text style={styles.realtimeText}>
+            {isArabic ? 'محادثات ونقاشات مباشرة' : 'Live Chat & Discussions'}
+          </Text>
         </View>
 
         {/* Circles List */}
         {loading && circles.length === 0 ? (
-          <Text style={styles.loadingText}>Loading safe circles...</Text>
+          <Text style={styles.loadingText}>
+            {isArabic ? 'جاري تحميل دوائر الدعم...' : 'Loading safe circles...'}
+          </Text>
         ) : circles.length === 0 ? (
           <Card style={styles.emptyCard}>
             <Ionicons name="chatbubbles-outline" size={38} color={colors.textMuted} />
-            <Text style={styles.emptyTitle}>No Circles Available</Text>
+            <Text style={styles.emptyTitle}>
+              {isArabic ? 'لا توجد دوائر متاحة حالياً' : 'No Circles Available'}
+            </Text>
             <Text style={styles.emptyDesc}>
-              Community groups will appear here once published by specialists.
+              {isArabic
+                ? 'ستظهر مجموعات الدعم هنا بمجرد نشرها من المختصين.'
+                : 'Community groups will appear here once published by specialists.'}
             </Text>
           </Card>
         ) : (
@@ -521,7 +537,7 @@ export const SafeCirclesScreen = ({ onBack }) => {
                   <View style={styles.memberBadge}>
                     <Ionicons name="people-outline" size={13} color={colors.primary} />
                     <Text style={styles.memberText}>
-                      {c._count?.members ?? c.members?.length ?? 1} members
+                      {c._count?.members ?? c.members?.length ?? 1} {isArabic ? 'عضو' : 'members'}
                     </Text>
                   </View>
                 </View>
@@ -531,21 +547,24 @@ export const SafeCirclesScreen = ({ onBack }) => {
                 <View style={styles.circleFooter}>
                   {canManage ? (
                     <Button
-                      title="Manage Circle"
+                      title={isArabic ? 'إدارة' : 'Manage'}
                       variant="outline"
                       size="sm"
-                      icon={<Ionicons name="people-circle-outline" size={15} color={colors.primary} />}
+                      icon={<Ionicons name="people-outline" size={14} color={colors.primary} />}
                       onPress={() => handleManageCircle(c)}
-                      style={{ flex: 1 }}
+                      style={{ flex: 1, paddingHorizontal: 10 }}
+                      textStyle={{ fontSize: 12 }}
                     />
                   ) : isPending ? (
                     <View style={styles.pendingBadge}>
-                      <Ionicons name="time-outline" size={14} color="#D97706" />
-                      <Text style={styles.pendingText}>Pending Approval</Text>
+                      <Ionicons name="time-outline" size={14} color="#0F766E" />
+                      <Text style={[styles.pendingText, { color: '#0F766E' }]}>
+                        {isArabic ? 'في انتظار الموافقة' : 'Pending Approval'}
+                      </Text>
                     </View>
                   ) : (
                     <Button
-                      title={isMember ? 'Leave Circle' : 'Join Circle'}
+                      title={isMember ? (isArabic ? 'مغادرة الدائرة' : 'Leave Circle') : (isArabic ? 'انضمام للدائرة' : 'Join Circle')}
                       variant={isMember ? 'outline' : 'primary'}
                       size="sm"
                       onPress={() => handleToggleJoin(c)}
@@ -555,7 +574,7 @@ export const SafeCirclesScreen = ({ onBack }) => {
 
                   {isMember && (
                     <Button
-                      title="Open Chat"
+                      title={isArabic ? 'فتح المحادثة' : 'Open Chat'}
                       size="sm"
                       variant="primary"
                       icon={
@@ -839,6 +858,18 @@ export const SafeCirclesScreen = ({ onBack }) => {
               </View>
             </View>
 
+            {/* Group Video Meeting Button (Agora) */}
+            <TouchableOpacity
+              style={[styles.chatMembersBtn, { backgroundColor: colors.primary, borderColor: colors.primary, marginRight: 6 }]}
+              onPress={() => setMeetingVisible(true)}
+              activeOpacity={0.75}
+            >
+              <Ionicons name="videocam-outline" size={17} color="#FFFFFF" />
+              <Text style={[styles.chatMembersBtnText, { color: '#FFFFFF' }]}>
+                {isArabic ? 'اجتماع' : 'Meet'}
+              </Text>
+            </TouchableOpacity>
+
             {/* View Chat Members & Moderation Button */}
             <TouchableOpacity
               style={styles.chatMembersBtn}
@@ -846,9 +877,15 @@ export const SafeCirclesScreen = ({ onBack }) => {
               activeOpacity={0.7}
             >
               <Ionicons name="people-outline" size={18} color={colors.primary} />
-              <Text style={styles.chatMembersBtnText}>Members</Text>
+              <Text style={styles.chatMembersBtnText}>{isArabic ? 'الأعضاء' : 'Members'}</Text>
             </TouchableOpacity>
           </View>
+
+          <CircleMeetingModal
+            visible={meetingVisible}
+            circle={activeCircle}
+            onClose={() => setMeetingVisible(false)}
+          />
 
           <FlatList
             ref={flatListRef}
@@ -1309,13 +1346,13 @@ const styles = StyleSheet.create({
   chatHeader: {
     flexDirection: 'row',
     alignItems: 'center',
-    paddingHorizontal: 16,
-    paddingTop: Platform.OS === 'ios' ? 50 : 20,
+    paddingHorizontal: 14,
+    paddingTop: Platform.OS === 'ios' ? 56 : 44,
     paddingBottom: 14,
     backgroundColor: colors.surface,
     borderBottomWidth: 1,
     borderBottomColor: colors.border,
-    gap: 12,
+    gap: 8,
   },
   chatBackBtn: {
     width: 36,

@@ -16,6 +16,7 @@ import { Button } from '../../components/common/Button';
 import { InputField } from '../../components/common/InputField';
 import { useAuth } from '../../context/AuthContext';
 import { uploadService } from '../../services/uploadService';
+import * as DocumentPicker from 'expo-document-picker';
 
 export const RegisterScreen = ({ onNavigateToLogin, onBack }) => {
   const { register } = useAuth();
@@ -56,7 +57,6 @@ export const RegisterScreen = ({ onNavigateToLogin, onBack }) => {
 
   const handlePickCertificate = async () => {
     try {
-      const DocumentPicker = await import('expo-document-picker');
       const result = await DocumentPicker.getDocumentAsync({
         type: ['application/pdf', 'image/*'],
         copyToCacheDirectory: true,
@@ -64,7 +64,7 @@ export const RegisterScreen = ({ onNavigateToLogin, onBack }) => {
       if (result.canceled || !result.assets || result.assets.length === 0) return;
       setCertificateFile(result.assets[0]);
     } catch (err) {
-      Alert.alert('Error', 'Could not open document picker.');
+      Alert.alert('File Selection Error', 'Could not open the file picker. Please try again.');
     }
   };
 
@@ -110,17 +110,18 @@ export const RegisterScreen = ({ onNavigateToLogin, onBack }) => {
     setErrorMsg('');
     setLoading(true);
     const res = await register(payload);
-    setLoading(false);
 
     if (!res.success) {
-      setErrorMsg(res.message || 'Registration failed. Please try again.');
-    } else if (selectedRole === 'DOCTOR' && certificateFile) {
+      setLoading(false);
+      setErrorMsg(res.message || 'Registration failed. Please check your details and try again.');
+      return;
+    }
+
+    if (selectedRole === 'DOCTOR' && certificateFile) {
       // Upload certificate after successful registration (non-blocking)
-      try {
-        await uploadService.uploadCertificate(certificateFile);
-      } catch (err) {
+      uploadService.uploadCertificate(certificateFile).catch((err) => {
         console.warn('Certificate upload failed:', err.message);
-      }
+      });
     }
   };
 
@@ -295,11 +296,22 @@ export const RegisterScreen = ({ onNavigateToLogin, onBack }) => {
           </TouchableOpacity>
         </View>
 
-        {/* Error Notification */}
+        {/* Friendly Notice Banner */}
         {errorMsg ? (
           <View style={styles.errorBox}>
-            <Ionicons name="alert-circle" size={18} color={colors.danger} />
-            <Text style={styles.errorText}>{errorMsg}</Text>
+            <View style={styles.errorIconCircle}>
+              <Ionicons name="information-circle-outline" size={20} color="#D97706" />
+            </View>
+            <View style={styles.errorTextWrap}>
+              <Text style={styles.errorTitle}>Just a quick check</Text>
+              <Text style={styles.errorText}>{errorMsg}</Text>
+            </View>
+            <TouchableOpacity
+              onPress={() => setErrorMsg('')}
+              hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+            >
+              <Ionicons name="close" size={18} color="#92400E" />
+            </TouchableOpacity>
           </View>
         ) : null}
 
@@ -702,19 +714,39 @@ const styles = StyleSheet.create({
   },
   errorBox: {
     flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: '#FEF2F2',
-    padding: 12,
-    borderRadius: 12,
+    alignItems: 'flex-start',
+    backgroundColor: '#FFFBEB',
+    padding: 14,
+    borderRadius: 18,
     marginBottom: 16,
     borderWidth: 1,
-    borderColor: '#FCA5A5',
-    gap: 10,
+    borderColor: '#FDE68A',
+    borderLeftWidth: 4,
+    borderLeftColor: '#F59E0B',
+    gap: 12,
+  },
+  errorIconCircle: {
+    width: 34,
+    height: 34,
+    borderRadius: 17,
+    backgroundColor: '#FEF3C7',
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginTop: 1,
+  },
+  errorTextWrap: {
+    flex: 1,
+  },
+  errorTitle: {
+    color: '#92400E',
+    fontSize: 13.5,
+    fontWeight: '800',
+    marginBottom: 3,
   },
   errorText: {
-    color: colors.danger,
-    fontSize: 13,
-    flex: 1,
+    color: '#78350F',
+    fontSize: 12.5,
+    lineHeight: 18,
   },
   genderRow: {
     marginBottom: 16,

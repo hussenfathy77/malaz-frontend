@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useRef } from 'react';
 import {
   View,
   Text,
@@ -16,15 +16,19 @@ import { Card } from '../../components/common/Card';
 import { Button } from '../../components/common/Button';
 import { Badge } from '../../components/common/Badge';
 import { InputField } from '../../components/common/InputField';
+import { FeedbackModal } from '../../components/common/FeedbackModal';
 import { useAuth } from '../../context/AuthContext';
+import { useLanguage } from '../../context/LanguageContext';
 import { doctorService } from '../../services/doctorService';
 import { userService } from '../../services/userService';
 import { uploadService } from '../../services/uploadService';
-import { getFullMediaUrl } from '../../config/api';
+import { getFullMediaUrl, getFriendlyErrorMessage } from '../../config/api';
 import * as Location from 'expo-location';
+import * as ImagePicker from 'expo-image-picker';
 
 export const ProfileScreen = ({ onNavigate }) => {
   const { user, role, logout, updateUserData } = useAuth();
+  const { language, toggleLanguage, t } = useLanguage();
 
   // Modals state
   const [editProfileVisible, setEditProfileVisible] = useState(false);
@@ -54,6 +58,8 @@ export const ProfileScreen = ({ onNavigate }) => {
     user?.doctor_profile?.longitude?.toString() || user?.longitude?.toString() || ''
   );
   const [detectingLocation, setDetectingLocation] = useState(false);
+  const [addressSuggestions, setAddressSuggestions] = useState([]);
+  const addressDebounceRef = useRef(null);
   const [savingProfile, setSavingProfile] = useState(false);
 
   // Security form state
@@ -69,11 +75,14 @@ export const ProfileScreen = ({ onNavigate }) => {
 
   const isDoctor = role === 'DOCTOR';
   const [uploadingPic, setUploadingPic] = useState(false);
+  const [feedback, setFeedback] = useState({ visible: false, type: 'success', title: '', message: '' });
+
+  const showFeedback = (type, title, message) => {
+    setFeedback({ visible: true, type, title, message });
+  };
 
   const handleChangeProfilePic = async () => {
     try {
-      // Dynamic import to avoid errors if expo-image-picker not installed
-      const ImagePicker = await import('expo-image-picker');
       const { status } = await ImagePicker.requestMediaLibraryPermissionsAsync();
       if (status !== 'granted') {
         Alert.alert('Permission Required', 'Please allow access to your photo library to change your profile picture.');
@@ -81,9 +90,8 @@ export const ProfileScreen = ({ onNavigate }) => {
       }
       const result = await ImagePicker.launchImageLibraryAsync({
         mediaTypes: ['images'],
-        allowsEditing: true,
-        aspect: [1, 1],
-        quality: 0.8,
+        allowsEditing: false,
+        quality: 0.7,
       });
       if (result.canceled || !result.assets || result.assets.length === 0) return;
 
@@ -92,13 +100,48 @@ export const ProfileScreen = ({ onNavigate }) => {
       const url = await uploadService.uploadProfilePic(asset);
       if (url) {
         await updateUserData({ ...user, profile_pic: url });
-        Alert.alert('Success', 'Profile picture updated successfully.');
+        showFeedback('success', 'Profile Picture Updated', 'Your new profile picture has been saved successfully.');
       }
     } catch (err) {
-      Alert.alert('Error', err.message || 'Failed to update profile picture.');
+      showFeedback(
+        'warning',
+        'Upload Notice',
+        getFriendlyErrorMessage(err, 'Could not update your profile picture. Please try again.')
+      );
     } finally {
       setUploadingPic(false);
     }
+  };
+
+  // Live address autocomplete as the doctor types (matches app language)
+  const handleAddressChange = (text) => {
+    setAddress(text);
+    if (addressDebounceRef.current) {
+      clearTimeout(addressDebounceRef.current);
+    }
+    const query = text.trim();
+    if (query.length < 3) {
+      setAddressSuggestions([]);
+      return;
+    }
+    addressDebounceRef.current = setTimeout(async () => {
+      try {
+        const acceptLang = language === 'ar' ? 'ar' : 'en';
+        const url = `https://nominatim.openstreetmap.org/search?format=json&limit=4&accept-language=${acceptLang}&q=${encodeURIComponent(query)}`;
+        const res = await fetch(url, {
+          headers: {
+            'User-Agent': 'MalazApp/1.0',
+            'Accept-Language': acceptLang,
+          },
+        });
+        const results = await res.json().catch(() => []);
+        if (Array.isArray(results)) {
+          setAddressSuggestions(results);
+        }
+      } catch (_) {
+        setAddressSuggestions([]);
+      }
+    }, 450);
   };
 
   // GPS Location auto-detection for clinics
@@ -107,7 +150,7 @@ export const ProfileScreen = ({ onNavigate }) => {
     try {
       const { status } = await Location.requestForegroundPermissionsAsync();
       if (status !== 'granted') {
-        Alert.alert('Permission Denied', 'Please grant location permissions in device settings to detect your clinic coordinates.');
+        showFeedback('warning', 'Permission Required', 'Please allow location access in device settings to detect your clinic coordinates.');
         return;
       }
       const loc = await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.High });
@@ -127,9 +170,13 @@ export const ProfileScreen = ({ onNavigate }) => {
         }
       } catch (_) {}
 
-      Alert.alert('GPS Coordinates Set', `Clinic location detected:\nLatitude: ${lat.toFixed(5)}\nLongitude: ${lng.toFixed(5)}`);
+      showFeedback(
+        'success',
+        'GPS Coordinates Set',
+        `Clinic location detected:\nLatitude: ${lat.toFixed(5)}\nLongitude: ${lng.toFixed(5)}`
+      );
     } catch (err) {
-      Alert.alert('Location Error', err.message || 'Could not fetch current coordinates.');
+      showFeedback('warning', 'Location Notice', getFriendlyErrorMessage(err, 'Could not fetch current coordinates.'));
     } finally {
       setDetectingLocation(false);
     }
@@ -151,28 +198,74 @@ export const ProfileScreen = ({ onNavigate }) => {
 
   // Save profile changes
   const handleSaveProfile = async () => {
-    if (!fullName.trim()) {
-      Alert.alert('Validation Error', 'Full name cannot be empty.');
+    const trimmedName = fullName.trim();
+    if (trimmedName.length < 2) {
+      Alert.alert('Invalid Name', 'Please enter a full name with at least 2 characters.');
       return;
     }
+
+    if (isDoctor) {
+      const currentName = (user?.full_name || '').trim();
+      const currentSpec = (user?.doctor_profile?.specialization || user?.specialization || '').trim();
+      const currentPrice = Number(user?.doctor_profile?.session_price || user?.session_price || 120);
+      const currentBio = (user?.doctor_profile?.bio || user?.bio || '').trim();
+      const currentAddress = (user?.doctor_profile?.address || user?.address || '').trim();
+      const currentLat = user?.doctor_profile?.latitude ?? user?.latitude ?? null;
+      const currentLng = user?.doctor_profile?.longitude ?? user?.longitude ?? null;
+
+      const parsedPrice = parseFloat(sessionPrice);
+      if (isNaN(parsedPrice) || parsedPrice <= 0) {
+        Alert.alert('Invalid Price', 'Please enter a valid session price greater than 0.');
+        return;
+      }
+
+      const parsedLat = latitude && !isNaN(parseFloat(latitude)) ? parseFloat(latitude) : null;
+      const parsedLng = longitude && !isNaN(parseFloat(longitude)) ? parseFloat(longitude) : null;
+      const cleanAddress = address.trim();
+
+      const noChanges =
+        trimmedName === currentName &&
+        specialization.trim() === currentSpec &&
+        parsedPrice === currentPrice &&
+        bio.trim() === currentBio &&
+        cleanAddress === currentAddress &&
+        parsedLat === (currentLat !== null ? Number(currentLat) : null) &&
+        parsedLng === (currentLng !== null ? Number(currentLng) : null);
+
+      if (noChanges) {
+        setEditProfileVisible(false);
+        showFeedback(
+          'info',
+          'Already Up to Date',
+          'Your clinic address and profile details are already saved with the same information.'
+        );
+        return;
+      }
+    } else if (trimmedName === (user?.full_name || '').trim()) {
+      setEditProfileVisible(false);
+      showFeedback('info', 'Already Up to Date', 'Your profile details are already up to date.');
+      return;
+    }
+
     setSavingProfile(true);
     try {
       // 1. Update general user profile on backend
-      await userService.updateProfile({ full_name: fullName.trim() });
+      await userService.updateProfile({ full_name: trimmedName });
 
       const updatedUser = {
         ...user,
-        full_name: fullName.trim(),
+        full_name: trimmedName,
       };
 
       // 2. If Doctor, also update clinical doctor profile on backend
       if (isDoctor) {
-        const parsedLat = latitude ? parseFloat(latitude) : null;
-        const parsedLng = longitude ? parseFloat(longitude) : null;
+        const parsedLat = latitude && !isNaN(parseFloat(latitude)) ? parseFloat(latitude) : null;
+        const parsedLng = longitude && !isNaN(parseFloat(longitude)) ? parseFloat(longitude) : null;
         const cleanAddress = address.trim() || null;
+        const parsedPrice = parseFloat(sessionPrice) || 120;
 
         updatedUser.specialization = specialization.trim();
-        updatedUser.session_price = parseFloat(sessionPrice) || 120;
+        updatedUser.session_price = parsedPrice;
         updatedUser.bio = bio.trim();
         updatedUser.address = cleanAddress;
         updatedUser.latitude = parsedLat;
@@ -180,7 +273,7 @@ export const ProfileScreen = ({ onNavigate }) => {
         updatedUser.doctor_profile = {
           ...(user?.doctor_profile || {}),
           specialization: specialization.trim(),
-          session_price: parseFloat(sessionPrice) || 120,
+          session_price: parsedPrice,
           bio: bio.trim(),
           address: cleanAddress,
           latitude: parsedLat,
@@ -188,9 +281,9 @@ export const ProfileScreen = ({ onNavigate }) => {
         };
 
         await doctorService.updateDoctorProfile({
-          full_name: fullName.trim(),
+          full_name: trimmedName,
           specialization: specialization.trim(),
-          session_price: parseFloat(sessionPrice) || 120,
+          session_price: parsedPrice,
           bio: bio.trim(),
           address: cleanAddress,
           latitude: parsedLat,
@@ -200,9 +293,13 @@ export const ProfileScreen = ({ onNavigate }) => {
 
       await updateUserData(updatedUser);
       setEditProfileVisible(false);
-      Alert.alert('Profile Updated', 'Your profile and clinic details have been saved successfully.');
+      showFeedback('success', 'Profile Saved', 'Your profile and clinic details have been saved successfully.');
     } catch (err) {
-      Alert.alert('Error', err.message || 'Failed to update profile.');
+      showFeedback(
+        'warning',
+        'Update Notice',
+        getFriendlyErrorMessage(err, 'Could not save your profile changes. Please try again.')
+      );
     } finally {
       setSavingProfile(false);
     }
@@ -274,7 +371,9 @@ export const ProfileScreen = ({ onNavigate }) => {
   return (
     <ScrollView style={styles.container} contentContainerStyle={styles.content}>
       <View style={styles.header}>
-        <Text style={styles.title}>Account & Practice Settings</Text>
+        <Text style={styles.title}>
+          {language === 'ar' ? 'إعدادات الحساب' : 'Account & Practice Settings'}
+        </Text>
       </View>
 
       {/* User Info Card */}
@@ -297,7 +396,7 @@ export const ProfileScreen = ({ onNavigate }) => {
           <View style={styles.userTexts}>
             <View style={styles.nameRow}>
               <Text style={styles.userName}>{user?.full_name || 'User Profile'}</Text>
-              <Badge status={role} />
+              {!isDoctor && role !== 'PATIENT' && <Badge status={role} />}
             </View>
             <Text style={styles.userEmail}>{user?.email || 'user@malaz.app'}</Text>
 
@@ -337,7 +436,7 @@ export const ProfileScreen = ({ onNavigate }) => {
         ) : null}
 
         <Button
-          title={isDoctor ? 'Edit Doctor Profile' : 'Edit Personal Profile'}
+          title={isDoctor ? t('editDoctorProfile') : t('editPersonalProfile')}
           variant="outline"
           size="sm"
           icon={<Ionicons name="create-outline" size={16} color={colors.primary} />}
@@ -354,12 +453,18 @@ export const ProfileScreen = ({ onNavigate }) => {
               <Ionicons name="time-outline" size={24} color={colors.primary} />
             </View>
             <View style={styles.scheduleTexts}>
-              <Text style={styles.scheduleTitle}>Availability & Schedule</Text>
-              <Text style={styles.scheduleSubtitle}>Configure working hours and consultation days</Text>
+              <Text style={styles.scheduleTitle}>
+                {language === 'ar' ? 'جدول العمل والمواعيد' : 'Availability & Schedule'}
+              </Text>
+              <Text style={styles.scheduleSubtitle}>
+                {language === 'ar'
+                  ? 'تحديد ساعات العمل وأيام الاستشارات المتاحة'
+                  : 'Configure working hours and consultation days'}
+              </Text>
             </View>
           </View>
           <Button
-            title="Manage Schedule"
+            title={language === 'ar' ? 'إدارة الجدول' : 'Manage Schedule'}
             size="sm"
             onPress={() => onNavigate('working-hours')}
             style={styles.scheduleBtn}
@@ -368,7 +473,7 @@ export const ProfileScreen = ({ onNavigate }) => {
       )}
 
       {/* Settings Menu Card */}
-      <Text style={styles.sectionHeading}>Preferences & Security</Text>
+      <Text style={styles.sectionHeading}>{t('preferencesSecurity')}</Text>
       <Card style={styles.menuCard}>
         <TouchableOpacity style={styles.menuItem} onPress={handleOpenEdit} activeOpacity={0.7}>
           <View style={styles.menuItemLeft}>
@@ -376,21 +481,46 @@ export const ProfileScreen = ({ onNavigate }) => {
               <Ionicons name="person-outline" size={20} color={colors.primary} />
             </View>
             <View>
-              <Text style={styles.menuItemTitle}>Personal Details</Text>
-              <Text style={styles.menuItemSubtitle}>Name, clinical bio, rates</Text>
+              <Text style={styles.menuItemTitle}>{t('editProfile')}</Text>
+              <Text style={styles.menuItemSubtitle}>{t('personalDetailsSub')}</Text>
             </View>
           </View>
           <Ionicons name="chevron-forward" size={18} color={colors.textMuted} />
         </TouchableOpacity>
 
-        <TouchableOpacity style={styles.menuItem} onPress={() => setSecurityVisible(true)} activeOpacity={0.7}>
+        <View style={styles.divider} />
+
+        <TouchableOpacity style={styles.menuItem} onPress={toggleLanguage} activeOpacity={0.7}>
           <View style={styles.menuItemLeft}>
-            <View style={[styles.menuIconBox, { backgroundColor: '#EEF2FF' }]}>
-              <Ionicons name="shield-checkmark-outline" size={20} color={colors.secondary} />
+            <View style={[styles.menuIconBox, { backgroundColor: '#ECFDF5' }]}>
+              <Ionicons name="globe-outline" size={20} color={colors.primary} />
             </View>
             <View>
-              <Text style={styles.menuItemTitle}>Privacy & Password</Text>
-              <Text style={styles.menuItemSubtitle}>Update security credentials</Text>
+              <Text style={styles.menuItemTitle}>{t('languageSetting')}</Text>
+              <Text style={styles.menuItemSubtitle}>
+                {language === 'en' ? 'English (Tap to switch to العربية)' : 'العربية (اضغط للتبديل إلى English)'}
+              </Text>
+            </View>
+          </View>
+          <View style={{ backgroundColor: colors.primaryMuted, paddingHorizontal: 10, paddingVertical: 4, borderRadius: 12 }}>
+            <Text style={{ fontSize: 12, fontWeight: '700', color: colors.primary }}>
+              {language === 'en' ? 'عربي' : 'EN'}
+            </Text>
+          </View>
+        </TouchableOpacity>
+
+        <TouchableOpacity style={styles.menuItem} onPress={() => setSecurityVisible(true)} activeOpacity={0.7}>
+          <View style={styles.menuItemLeft}>
+            <View style={[styles.menuIconBox, { backgroundColor: '#ECFDF5' }]}>
+              <Ionicons name="shield-checkmark-outline" size={20} color={colors.primary} />
+            </View>
+            <View>
+              <Text style={styles.menuItemTitle}>
+                {language === 'ar' ? 'الخصوصية وكلمة المرور' : 'Privacy & Password'}
+              </Text>
+              <Text style={styles.menuItemSubtitle}>
+                {language === 'ar' ? 'تحديث بيانات الأمان' : 'Update security credentials'}
+              </Text>
             </View>
           </View>
           <Ionicons name="chevron-forward" size={18} color={colors.textMuted} />
@@ -398,12 +528,16 @@ export const ProfileScreen = ({ onNavigate }) => {
 
         <TouchableOpacity style={styles.menuItem} onPress={() => setNotificationsVisible(true)} activeOpacity={0.7}>
           <View style={styles.menuItemLeft}>
-            <View style={[styles.menuIconBox, { backgroundColor: '#FEF3C7' }]}>
-              <Ionicons name="notifications-outline" size={20} color={colors.warning} />
+            <View style={[styles.menuIconBox, { backgroundColor: '#ECFDF5' }]}>
+              <Ionicons name="notifications-outline" size={20} color={colors.primary} />
             </View>
             <View>
-              <Text style={styles.menuItemTitle}>Notification Settings</Text>
-              <Text style={styles.menuItemSubtitle}>Appointment alerts & emails</Text>
+              <Text style={styles.menuItemTitle}>
+                {language === 'ar' ? 'إعدادات الإشعارات' : 'Notification Settings'}
+              </Text>
+              <Text style={styles.menuItemSubtitle}>
+                {language === 'ar' ? 'تنبيهات المواعيد والرسائل' : 'Appointment alerts & emails'}
+              </Text>
             </View>
           </View>
           <Ionicons name="chevron-forward" size={18} color={colors.textMuted} />
@@ -419,32 +553,26 @@ export const ProfileScreen = ({ onNavigate }) => {
               <Ionicons name="help-circle-outline" size={20} color={colors.textSecondary} />
             </View>
             <View>
-              <Text style={styles.menuItemTitle}>Help & Clinical Support</Text>
-              <Text style={styles.menuItemSubtitle}>Support desk & telehealth guidelines</Text>
+              <Text style={styles.menuItemTitle}>
+                {language === 'ar' ? 'المساعدة والدعم' : 'Help & Clinical Support'}
+              </Text>
+              <Text style={styles.menuItemSubtitle}>
+                {language === 'ar' ? 'فريق الدعم وإرشادات الاستخدام' : 'Support desk & telehealth guidelines'}
+              </Text>
             </View>
           </View>
           <Ionicons name="chevron-forward" size={18} color={colors.textMuted} />
         </TouchableOpacity>
       </Card>
 
-      {/* Log Out Button */}
-      <Button
-        title="Log Out of Account"
-        variant="danger"
-        size="lg"
-        onPress={() => setLogoutModalVisible(true)}
-        icon={<Ionicons name="log-out-outline" size={20} color="#FFFFFF" />}
-        style={styles.logoutBtn}
-      />
-
-      {/* Delete Account Button */}
+      {/* Soft Calm Log Out Button */}
       <TouchableOpacity
-        style={styles.deleteAccountBtn}
-        onPress={handleDeleteAccount}
-        activeOpacity={0.7}
+        style={styles.calmLogoutBtn}
+        onPress={() => setLogoutModalVisible(true)}
+        activeOpacity={0.75}
       >
-        <Ionicons name="trash-outline" size={16} color={colors.danger} />
-        <Text style={styles.deleteAccountText}>Delete Account Permanently</Text>
+        <Ionicons name="log-out-outline" size={18} color="#475569" />
+        <Text style={styles.calmLogoutText}>{t('signOut')}</Text>
       </TouchableOpacity>
 
       {/* --- MODAL 1: Edit Profile Modal --- */}
@@ -507,12 +635,34 @@ export const ProfileScreen = ({ onNavigate }) => {
                   </Text>
 
                   <InputField
-                    label="Clinic Physical Address"
+                    label={language === 'ar' ? 'عنوان العيادة' : 'Clinic Physical Address'}
                     value={address}
-                    onChangeText={setAddress}
-                    placeholder="e.g. 45 El-Tahrir St, Suite 302, Cairo"
+                    onChangeText={handleAddressChange}
+                    placeholder={language === 'ar' ? 'مثال: 45 شارع التحرير، القاهرة' : 'e.g. 45 El-Tahrir St, Suite 302, Cairo'}
                     leftIcon={<Ionicons name="business-outline" size={20} color={colors.textSecondary} />}
                   />
+
+                  {addressSuggestions.length > 0 && (
+                    <View style={styles.suggestionsBox}>
+                      {addressSuggestions.map((place, idx) => (
+                        <TouchableOpacity
+                          key={place.place_id || idx}
+                          style={styles.suggestionItem}
+                          onPress={() => {
+                            setAddress(place.display_name);
+                            setLatitude(Number(place.lat).toFixed(6));
+                            setLongitude(Number(place.lon).toFixed(6));
+                            setAddressSuggestions([]);
+                          }}
+                        >
+                          <Ionicons name="location-outline" size={15} color={colors.primary} />
+                          <Text style={styles.suggestionText} numberOfLines={2}>
+                            {place.display_name}
+                          </Text>
+                        </TouchableOpacity>
+                      ))}
+                    </View>
+                  )}
 
                   <View style={styles.coordsRow}>
                     <View style={{ flex: 1 }}>
@@ -538,7 +688,11 @@ export const ProfileScreen = ({ onNavigate }) => {
                   </View>
 
                   <Button
-                    title={detectingLocation ? 'Detecting Location...' : 'Auto-Detect Current GPS Coordinates'}
+                    title={
+                      detectingLocation
+                        ? language === 'ar' ? 'جاري تحديد الموقع...' : 'Detecting Location...'
+                        : language === 'ar' ? 'تحديد الموقع تلقائياً (GPS)' : 'Auto-Detect Current GPS Coordinates'
+                    }
                     variant="outline"
                     size="sm"
                     loading={detectingLocation}
@@ -556,7 +710,14 @@ export const ProfileScreen = ({ onNavigate }) => {
                 size="lg"
                 style={{ marginTop: 10, marginBottom: 20 }}
               />
-            </ScrollView>
+              <FeedbackModal
+        visible={feedback.visible}
+        type={feedback.type}
+        title={feedback.title}
+        message={feedback.message}
+        onClose={() => setFeedback((prev) => ({ ...prev, visible: false }))}
+      />
+    </ScrollView>
           </View>
         </View>
       </Modal>
@@ -610,6 +771,20 @@ export const ProfileScreen = ({ onNavigate }) => {
               size="lg"
               style={{ marginTop: 10 }}
             />
+
+            {/* Tucked-away Danger Zone inside Privacy & Security */}
+            <View style={styles.dangerZoneDivider} />
+            <TouchableOpacity
+              style={styles.deleteAccountBtn}
+              onPress={() => {
+                setSecurityVisible(false);
+                handleDeleteAccount();
+              }}
+              activeOpacity={0.7}
+            >
+              <Ionicons name="trash-outline" size={15} color="#94A3B8" />
+              <Text style={styles.deleteAccountSubtleText}>{t('deleteAccount')}</Text>
+            </TouchableOpacity>
           </View>
         </View>
       </Modal>
@@ -749,6 +924,13 @@ export const ProfileScreen = ({ onNavigate }) => {
           </View>
         </View>
       </Modal>
+      <FeedbackModal
+        visible={feedback.visible}
+        type={feedback.type}
+        title={feedback.title}
+        message={feedback.message}
+        onClose={() => setFeedback((prev) => ({ ...prev, visible: false }))}
+      />
     </ScrollView>
   );
 };
@@ -1149,5 +1331,56 @@ const styles = StyleSheet.create({
   coordsRow: {
     flexDirection: 'row',
     gap: 10,
+  },
+  calmLogoutBtn: {
+    marginTop: 12,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+    paddingVertical: 13,
+    borderRadius: 16,
+    backgroundColor: '#F1F5F9',
+    borderWidth: 1,
+    borderColor: '#CBD5E1',
+  },
+  calmLogoutText: {
+    fontSize: 14,
+    fontWeight: '700',
+    color: '#475569',
+  },
+  dangerZoneDivider: {
+    height: 1,
+    backgroundColor: colors.border,
+    marginTop: 22,
+    marginBottom: 8,
+  },
+  deleteAccountSubtleText: {
+    fontSize: 13,
+    fontWeight: '600',
+    color: '#94A3B8',
+  },
+  suggestionsBox: {
+    backgroundColor: '#F0FDF4',
+    borderRadius: 14,
+    borderWidth: 1,
+    borderColor: '#BBF7D0',
+    marginBottom: 12,
+    overflow: 'hidden',
+  },
+  suggestionItem: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    borderBottomWidth: 1,
+    borderBottomColor: '#DCFCE7',
+  },
+  suggestionText: {
+    flex: 1,
+    fontSize: 12,
+    color: '#065F46',
+    fontWeight: '600',
   },
 });

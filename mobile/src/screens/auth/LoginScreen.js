@@ -431,14 +431,14 @@ const styles = StyleSheet.create({
   errorBox: {
     flexDirection: 'row',
     alignItems: 'flex-start',
-    backgroundColor: '#F2F8F6',
+    backgroundColor: '#FFFBEB',
     padding: 14,
     borderRadius: 18,
     marginBottom: 18,
     borderWidth: 1,
-    borderColor: '#CFE3DE',
+    borderColor: '#FDE68A',
     borderLeftWidth: 4,
-    borderLeftColor: colors.accent,
+    borderLeftColor: '#F59E0B',
     gap: 12,
   },
   errorIconCircle: {
@@ -454,13 +454,13 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   errorTitle: {
-    color: colors.primaryDark,
+    color: '#92400E',
     fontSize: 13.5,
     fontWeight: '800',
     marginBottom: 3,
   },
   errorText: {
-    color: colors.textSecondary,
+    color: '#78350F',
     fontSize: 12.5,
     lineHeight: 18,
   },

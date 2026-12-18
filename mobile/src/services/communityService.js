@@ -121,4 +121,8 @@ export const communityService = {
     });
     return res.data || res;
   },
+  async getCircleMeetingToken(circleId) {
+    const res = await apiRequest(`/circles/${circleId}/meeting-token`);
+    return res.data || res;
+  },
 };

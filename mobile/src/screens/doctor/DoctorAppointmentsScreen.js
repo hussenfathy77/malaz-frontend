@@ -6,10 +6,13 @@ import { Card } from '../../components/common/Card';
 import { Button } from '../../components/common/Button';
 import { Badge } from '../../components/common/Badge';
 import { InputField } from '../../components/common/InputField';
+import { FeedbackModal } from '../../components/common/FeedbackModal';
+import { useLanguage } from '../../context/LanguageContext';
 import { appointmentService } from '../../services/appointmentService';
 import { clinicalNotesService } from '../../services/clinicalNotesService';
 
 export const DoctorAppointmentsScreen = ({ onBack, onJoinCall }) => {
+  const { isArabic } = useLanguage();
   const [appointments, setAppointments] = useState([]);
   const [noteModalVisible, setNoteModalVisible] = useState(false);
   const [selectedAppointment, setSelectedAppointment] = useState(null);
@@ -17,6 +20,7 @@ export const DoctorAppointmentsScreen = ({ onBack, onJoinCall }) => {
   const [treatmentPlan, setTreatmentPlan] = useState('');
   const [sessionNotes, setSessionNotes] = useState('');
   const [savingNote, setSavingNote] = useState(false);
+  const [feedback, setFeedback] = useState({ visible: false, type: 'success', title: '', message: '' });
   const [loading, setLoading] = useState(false);
 
   const loadAppointments = async () => {
@@ -39,9 +43,25 @@ export const DoctorAppointmentsScreen = ({ onBack, onJoinCall }) => {
     try {
       await appointmentService.updateAppointmentStatus(id, status);
       loadAppointments();
-      Alert.alert('Status Updated', `Appointment set to ${status}.`);
+      const friendlyStatus =
+        status === 'COMPLETED'
+          ? 'This session has been marked as completed.'
+          : status === 'CONFIRMED'
+          ? 'The appointment has been confirmed.'
+          : 'The appointment has been cancelled.';
+      setFeedback({
+        visible: true,
+        type: 'success',
+        title: 'Session Updated',
+        message: friendlyStatus,
+      });
     } catch (err) {
-      Alert.alert('Error', err.message);
+      setFeedback({
+        visible: true,
+        type: 'warning',
+        title: 'Update Notice',
+        message: err.message || 'Could not update the session status.',
+      });
     }
   };
 
@@ -68,9 +88,19 @@ export const DoctorAppointmentsScreen = ({ onBack, onJoinCall }) => {
         notes: sessionNotes,
       });
       setNoteModalVisible(false);
-      Alert.alert('Saved', 'Clinical note recorded and attached to patient medical profile.');
+      setFeedback({
+        visible: true,
+        type: 'success',
+        title: 'Clinical Note Saved',
+        message: 'Your clinical note has been recorded and attached to the patient profile.',
+      });
     } catch (err) {
-      Alert.alert('Error', err.message);
+      setFeedback({
+        visible: true,
+        type: 'warning',
+        title: 'Save Notice',
+        message: err.message || 'Could not save the clinical note.',
+      });
     } finally {
       setSavingNote(false);
     }
@@ -98,8 +128,17 @@ export const DoctorAppointmentsScreen = ({ onBack, onJoinCall }) => {
           <Text style={styles.emptyDesc}>New client consultations will be displayed here.</Text>
         </Card>
       ) : (
-        appointments.map((apt) => (
-          <Card key={apt.id} style={styles.card}>
+        appointments.map((apt) => {
+          const statusBorderColor =
+            apt.status === 'CONFIRMED'
+              ? colors.primary
+              : apt.status === 'PENDING'
+              ? '#F59E0B'
+              : apt.status === 'COMPLETED'
+              ? '#64748B'
+              : '#F43F5E';
+          return (
+          <Card key={apt.id} style={[styles.card, { borderLeftWidth: 4, borderLeftColor: statusBorderColor }]}>
             <View style={styles.topRow}>
               <View style={styles.patientInfo}>
                 <Text style={styles.patientName}>{apt.patient?.user?.full_name || 'Registered Patient'}</Text>
@@ -114,13 +153,13 @@ export const DoctorAppointmentsScreen = ({ onBack, onJoinCall }) => {
               {apt.status === 'PENDING' && (
                 <>
                   <Button
-                    title="Confirm"
+                    title={isArabic ? 'تأكيد' : 'Confirm'}
                     size="sm"
                     onPress={() => handleUpdateStatus(apt.id, 'CONFIRMED')}
                     style={styles.actionBtn}
                   />
                   <Button
-                    title="Decline"
+                    title={isArabic ? 'رفض' : 'Decline'}
                     variant="ghost"
                     size="sm"
                     onPress={() => handleUpdateStatus(apt.id, 'CANCELLED')}
@@ -133,7 +172,7 @@ export const DoctorAppointmentsScreen = ({ onBack, onJoinCall }) => {
                 <>
                   {apt.appointment_type !== 'OFFLINE' && (
                     <Button
-                      title="Start Call"
+                      title={isArabic ? 'بدء الجلسة' : 'Start Session'}
                       size="sm"
                       icon={<Ionicons name="videocam-outline" size={16} color="#FFFFFF" />}
                       onPress={() => onJoinCall ? onJoinCall(apt) : null}
@@ -142,12 +181,14 @@ export const DoctorAppointmentsScreen = ({ onBack, onJoinCall }) => {
                   )}
                   {apt.appointment_type === 'OFFLINE' && (
                     <View style={styles.offlineBadge}>
-                      <Ionicons name="location-outline" size={13} color="#B45309" />
-                      <Text style={styles.offlineBadgeText}>In-Person</Text>
+                      <Ionicons name="location-outline" size={13} color="#065F46" />
+                      <Text style={[styles.offlineBadgeText, { color: '#065F46' }]}>
+                        {isArabic ? 'حضوري بالعيادة' : 'In-Person'}
+                      </Text>
                     </View>
                   )}
                   <Button
-                    title="Complete"
+                    title={isArabic ? 'إنهاء الجلسة' : 'Complete'}
                     variant="outline"
                     size="sm"
                     onPress={() => handleUpdateStatus(apt.id, 'COMPLETED')}
@@ -157,9 +198,9 @@ export const DoctorAppointmentsScreen = ({ onBack, onJoinCall }) => {
 
               {apt.status === 'COMPLETED' && (
                 <Button
-                  title="Add Clinical Note"
+                  title={isArabic ? 'إضافة ملاحظة طبية' : 'Add Clinical Note'}
                   size="sm"
-                  variant="secondary"
+                  variant="primary"
                   icon={<Ionicons name="create-outline" size={15} color="#FFFFFF" />}
                   onPress={() => handleOpenNoteModal(apt)}
                   style={styles.actionBtn}
@@ -167,7 +208,8 @@ export const DoctorAppointmentsScreen = ({ onBack, onJoinCall }) => {
               )}
             </View>
           </Card>
-        ))
+          );
+        })
       )}
 
       {/* Clinical Note Modal */}
@@ -215,6 +257,13 @@ export const DoctorAppointmentsScreen = ({ onBack, onJoinCall }) => {
           </View>
         </View>
       </Modal>
+      <FeedbackModal
+        visible={feedback.visible}
+        type={feedback.type}
+        title={feedback.title}
+        message={feedback.message}
+        onClose={() => setFeedback((prev) => ({ ...prev, visible: false }))}
+      />
     </ScrollView>
   );
 };

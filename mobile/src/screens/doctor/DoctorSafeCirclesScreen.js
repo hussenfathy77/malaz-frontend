@@ -358,12 +358,13 @@ export const DoctorSafeCirclesScreen = ({ onBack }) => {
               <View style={styles.circleFooter}>
                 {canManage ? (
                   <Button
-                    title="Manage Requests"
+                    title="Requests"
                     size="sm"
                     variant="outline"
-                    icon={<Ionicons name="people-circle-outline" size={16} color={colors.primary} />}
+                    icon={<Ionicons name="people-outline" size={14} color={colors.primary} />}
                     onPress={() => handleManageCircle(c)}
-                    style={{ flex: 1 }}
+                    style={{ flex: 1, paddingHorizontal: 10 }}
+                    textStyle={{ fontSize: 12 }}
                   />
                 ) : isPending ? (
                   <View style={styles.pendingBadge}>

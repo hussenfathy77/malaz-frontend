@@ -6,10 +6,12 @@ import { Card } from '../../components/common/Card';
 import { Badge } from '../../components/common/Badge';
 import { Button } from '../../components/common/Button';
 import { useAuth } from '../../context/AuthContext';
+import { useLanguage } from '../../context/LanguageContext';
 import { appointmentService } from '../../services/appointmentService';
 
 export const DoctorHomeScreen = ({ onNavigate }) => {
   const { user } = useAuth();
+  const { isArabic } = useLanguage();
   const [appointments, setAppointments] = useState([]);
 
   useEffect(() => {
@@ -24,14 +26,13 @@ export const DoctorHomeScreen = ({ onNavigate }) => {
 
   return (
     <ScrollView style={styles.container} contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
-      {/* Doctor Header Banner */}
-      <View style={styles.header}>
-        <View style={styles.statusRow}>
-          <Text style={styles.welcomeText}>Dr. {user?.full_name || 'Specialist'}</Text>
-          <Badge status={user?.doctor_profile?.is_verified ? 'VERIFIED' : 'UNVERIFIED'} />
-        </View>
-        <Text style={styles.specializationText}>
-          {user?.doctor_profile?.specialization || 'Clinical Mental Health & Psychotherapy'}
+      {/* Doctor Soft Hero Banner */}
+      <View style={styles.heroCard}>
+        <Text style={styles.heroName} numberOfLines={1}>
+          {isArabic ? 'د.' : 'Dr.'} {user?.full_name || (isArabic ? 'طبيب' : 'Doctor')}
+        </Text>
+        <Text style={styles.heroSpec}>
+          {user?.doctor_profile?.specialization || (isArabic ? 'الصحة النفسية والعلاج النفسي' : 'Clinical Mental Health & Psychotherapy')}
         </Text>
       </View>
 
@@ -39,11 +40,15 @@ export const DoctorHomeScreen = ({ onNavigate }) => {
       {!user?.doctor_profile?.is_verified && (
         <Card style={styles.unverifiedBanner}>
           <View style={styles.unverifiedRow}>
-            <Ionicons name="time" size={24} color="#D97706" />
+            <Ionicons name="time" size={24} color={colors.primary} />
             <View style={{ flex: 1 }}>
-              <Text style={styles.unverifiedTitle}>Account Under Review & Verification</Text>
+              <Text style={styles.unverifiedTitle}>
+                {isArabic ? 'الحساب قيد المراجعة والتوثيق' : 'Account Under Review & Verification'}
+              </Text>
               <Text style={styles.unverifiedDesc}>
-                Your credentials and medical license have been received. Your profile will be visible to patients and available for offline/online bookings once approved by the Malaz administration team.
+                {isArabic
+                  ? 'تم استلام بياناتك وترخيصك الطبي. سيظهر ملفك للمرضى فور اعتماده من إدارة ملاذ.'
+                  : 'Your credentials and medical license have been received. Your profile will be visible to patients and available for offline/online bookings once approved by the Malaz administration team.'}
               </Text>
             </View>
           </View>
@@ -54,21 +59,21 @@ export const DoctorHomeScreen = ({ onNavigate }) => {
       <View style={styles.statsRow}>
         <Card style={styles.statCard}>
           <Text style={styles.statVal}>{confirmedCount}</Text>
-          <Text style={styles.statLabel}>Confirmed</Text>
+          <Text style={styles.statLabel}>{isArabic ? 'مؤكدة' : 'Confirmed'}</Text>
         </Card>
 
         <Card style={styles.statCard}>
-          <Text style={[styles.statVal, { color: colors.accent }]}>{pendingCount}</Text>
-          <Text style={styles.statLabel}>Pending</Text>
+          <Text style={[styles.statVal, { color: '#0F766E' }]}>{pendingCount}</Text>
+          <Text style={styles.statLabel}>{isArabic ? 'قيد الانتظار' : 'Pending'}</Text>
         </Card>
 
         <Card style={styles.statCard}>
-          <Text style={[styles.statVal, { color: '#F59E0B' }]}>
+          <Text style={[styles.statVal, { color: '#059669' }]}>
             {user?.doctor_profile?.avg_rating != null
               ? Number(user.doctor_profile.avg_rating).toFixed(1) + ' ★'
               : '5.0 ★'}
           </Text>
-          <Text style={styles.statLabel}>Avg Rating</Text>
+          <Text style={styles.statLabel}>{isArabic ? 'التقييم' : 'Avg Rating'}</Text>
         </Card>
       </View>
 
@@ -79,12 +84,18 @@ export const DoctorHomeScreen = ({ onNavigate }) => {
             <Ionicons name="time-outline" size={22} color={colors.primary} />
           </View>
           <View style={styles.alertTexts}>
-            <Text style={styles.alertTitle}>Consultation Schedule</Text>
-            <Text style={styles.alertSubtitle}>Configure available days and hours for patient telehealth bookings</Text>
+            <Text style={styles.alertTitle}>
+              {isArabic ? 'جدول الجلسات والمواعيد' : 'Consultation Schedule'}
+            </Text>
+            <Text style={styles.alertSubtitle}>
+              {isArabic
+                ? 'حدد أيام وساعات العمل المتاحة لحجوزات المرضى'
+                : 'Configure available days and hours for patient telehealth bookings'}
+            </Text>
           </View>
         </View>
         <Button
-          title="Edit Availability Hours"
+          title={isArabic ? 'تعديل ساعات العمل' : 'Edit Availability Hours'}
           onPress={() => onNavigate('working-hours')}
           size="sm"
           variant="outline"
@@ -99,14 +110,24 @@ export const DoctorHomeScreen = ({ onNavigate }) => {
             <Ionicons name="location-outline" size={22} color={colors.emerald} />
           </View>
           <View style={styles.alertTexts}>
-            <Text style={styles.alertTitle}>Clinic Location & Offline Booking</Text>
+            <Text style={styles.alertTitle}>
+              {isArabic ? 'موقع العيادة والحجز الحضوري' : 'Clinic Location & Offline Booking'}
+            </Text>
             <Text style={styles.alertSubtitle} numberOfLines={2}>
-              {clinicAddress ? clinicAddress : 'Add your physical clinic address & GPS coordinates so patients can book in-person consultations.'}
+              {clinicAddress
+                ? clinicAddress
+                : isArabic
+                ? 'أضف عنوان عيادتك وموقعها ليتمكن المرضى من حجز جلسات حضورية.'
+                : 'Add your physical clinic address & GPS coordinates so patients can book in-person consultations.'}
             </Text>
           </View>
         </View>
         <Button
-          title={clinicAddress ? 'Update Clinic Location' : 'Set Clinic Geolocation'}
+          title={
+            clinicAddress
+              ? isArabic ? 'تحديث موقع العيادة' : 'Update Clinic Location'
+              : isArabic ? 'إضافة موقع العيادة' : 'Set Clinic Geolocation'
+          }
           onPress={() => onNavigate('profile')}
           size="sm"
           variant="outline"
@@ -116,7 +137,9 @@ export const DoctorHomeScreen = ({ onNavigate }) => {
       </Card>
 
       {/* Doctor Clinical Management - Stacked Vertically */}
-      <Text style={styles.sectionHeading}>Clinical Management</Text>
+      <Text style={styles.sectionHeading}>
+        {isArabic ? 'إدارة العيادة' : 'Clinical Management'}
+      </Text>
       <View style={styles.verticalList}>
         <TouchableOpacity
           style={styles.listItem}
@@ -127,8 +150,10 @@ export const DoctorHomeScreen = ({ onNavigate }) => {
             <Ionicons name="calendar" size={22} color={colors.primary} />
           </View>
           <View style={styles.itemContent}>
-            <Text style={styles.itemTitle}>Appointments</Text>
-            <Text style={styles.itemDesc}>Accept, manage and update patient consultation rooms</Text>
+            <Text style={styles.itemTitle}>{isArabic ? 'المواعيد' : 'Appointments'}</Text>
+            <Text style={styles.itemDesc}>
+              {isArabic ? 'قبول وإدارة وتحديث جلسات المرضى' : 'Accept, manage and update patient consultation rooms'}
+            </Text>
           </View>
           <Ionicons name="chevron-forward" size={18} color={colors.textMuted} />
         </TouchableOpacity>
@@ -138,12 +163,14 @@ export const DoctorHomeScreen = ({ onNavigate }) => {
           onPress={() => onNavigate('clinical-notes')}
           activeOpacity={0.8}
         >
-          <View style={[styles.iconCircle, { backgroundColor: '#EEF2FF' }]}>
-            <Ionicons name="document-text" size={22} color={colors.secondary} />
+          <View style={[styles.iconCircle, { backgroundColor: '#ECFDF5' }]}>
+            <Ionicons name="document-text" size={22} color="#059669" />
           </View>
           <View style={styles.itemContent}>
-            <Text style={styles.itemTitle}>Clinical Notes</Text>
-            <Text style={styles.itemDesc}>Secure patient diagnoses, treatment plans and records</Text>
+            <Text style={styles.itemTitle}>{isArabic ? 'الملاحظات الطبية' : 'Clinical Notes'}</Text>
+            <Text style={styles.itemDesc}>
+              {isArabic ? 'تسجيل التشخيصات وخطط العلاج والسجلات' : 'Secure patient diagnoses, treatment plans and records'}
+            </Text>
           </View>
           <Ionicons name="chevron-forward" size={18} color={colors.textMuted} />
         </TouchableOpacity>
@@ -154,11 +181,13 @@ export const DoctorHomeScreen = ({ onNavigate }) => {
           activeOpacity={0.8}
         >
           <View style={[styles.iconCircle, { backgroundColor: '#DCFCE7' }]}>
-            <Ionicons name="people" size={22} color={colors.success} />
+            <Ionicons name="people" size={22} color="#15803D" />
           </View>
           <View style={styles.itemContent}>
-            <Text style={styles.itemTitle}>My Patients</Text>
-            <Text style={styles.itemDesc}>Access patient medical records, journals and mood history</Text>
+            <Text style={styles.itemTitle}>{isArabic ? 'مرضاي' : 'My Patients'}</Text>
+            <Text style={styles.itemDesc}>
+              {isArabic ? 'عرض السجلات الطبية ويوميات المرضى' : 'Access patient medical records, journals and mood history'}
+            </Text>
           </View>
           <Ionicons name="chevron-forward" size={18} color={colors.textMuted} />
         </TouchableOpacity>
@@ -168,12 +197,14 @@ export const DoctorHomeScreen = ({ onNavigate }) => {
           onPress={() => onNavigate('doctor-circles')}
           activeOpacity={0.8}
         >
-          <View style={[styles.iconCircle, { backgroundColor: '#FDF4FF' }]}>
-            <Ionicons name="people-circle" size={22} color="#A855F7" />
+          <View style={[styles.iconCircle, { backgroundColor: '#F0FDF4' }]}>
+            <Ionicons name="people-circle" size={22} color="#047857" />
           </View>
           <View style={styles.itemContent}>
-            <Text style={styles.itemTitle}>Safe Circles</Text>
-            <Text style={styles.itemDesc}>Manage communities, approve members and join live chats</Text>
+            <Text style={styles.itemTitle}>{isArabic ? 'دوائر الدعم' : 'Safe Circles'}</Text>
+            <Text style={styles.itemDesc}>
+              {isArabic ? 'إدارة المجتمعات واعتماد الأعضاء والمحادثات' : 'Manage communities, approve members and join live chats'}
+            </Text>
           </View>
           <Ionicons name="chevron-forward" size={18} color={colors.textMuted} />
         </TouchableOpacity>
@@ -186,6 +217,45 @@ const styles = StyleSheet.create({
   container: {
     flex: 1,
     backgroundColor: colors.background,
+  },
+  heroCard: {
+    backgroundColor: '#E6F4F1',
+    borderRadius: 22,
+    padding: 20,
+    marginBottom: 18,
+    borderWidth: 1,
+    borderColor: '#C5E4DD',
+  },
+  heroTopRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: 14,
+  },
+  heroTag: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    backgroundColor: '#FFFFFF',
+    paddingHorizontal: 11,
+    paddingVertical: 5,
+    borderRadius: 14,
+  },
+  heroTagText: {
+    fontSize: 11,
+    fontWeight: '700',
+    color: '#065F46',
+  },
+  heroName: {
+    fontSize: 22,
+    fontWeight: '800',
+    color: '#0F2E2A',
+    marginBottom: 4,
+  },
+  heroSpec: {
+    fontSize: 13.5,
+    fontWeight: '600',
+    color: '#2F5750',
   },
   content: {
     padding: 20,

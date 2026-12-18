@@ -8,14 +8,17 @@
     "userInterfaceStyle": "light",
     "ios": {
       "supportsTablet": true,
+      "bundleIdentifier": "com.malaz.mobile",
       "infoPlist": {
         "NSLocationWhenInUseUsageDescription": "Malaz needs your location to find nearby mental health specialists.",
         "NSLocationAlwaysUsageDescription": "Malaz uses your location to find nearby doctors.",
-        "NSCameraUsageDescription": "Malaz needs camera access to update your profile picture.",
+        "NSCameraUsageDescription": "Malaz needs camera access for secure telehealth video sessions and profile photos.",
+        "NSMicrophoneUsageDescription": "Malaz needs microphone access for secure telehealth video sessions.",
         "NSPhotoLibraryUsageDescription": "Malaz needs photo library access to upload your profile picture or certificate."
       }
     },
     "android": {
+      "package": "com.malaz.mobile",
       "adaptiveIcon": {
         "backgroundColor": "#E6F4FE",
         "foregroundImage": "./assets/android-icon-foreground.png",
@@ -23,11 +26,14 @@
         "monochromeImage": "./assets/android-icon-monochrome.png"
       },
       "permissions": [
-        "ACCESS_FINE_LOCATION",
-        "ACCESS_COARSE_LOCATION",
-        "CAMERA",
-        "READ_EXTERNAL_STORAGE",
-        "WRITE_EXTERNAL_STORAGE"
+        "android.permission.ACCESS_FINE_LOCATION",
+        "android.permission.ACCESS_COARSE_LOCATION",
+        "android.permission.CAMERA",
+        "android.permission.RECORD_AUDIO",
+        "android.permission.MODIFY_AUDIO_SETTINGS",
+        "android.permission.READ_EXTERNAL_STORAGE",
+        "android.permission.WRITE_EXTERNAL_STORAGE",
+        "android.permission.READ_MEDIA_IMAGES"
       ],
       "config": {
         "googleMaps": {
@@ -54,6 +60,12 @@
           "cameraPermission": "Malaz needs access to your camera to take a profile photo."
         }
       ]
-    ]
+    ],
+    "extra": {
+      "eas": {
+        "projectId": "a31d286d-ac33-4f15-8265-0844132e5090"
+      }
+    },
+    "owner": "husseinfathy222"
   }
 }

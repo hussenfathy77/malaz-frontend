@@ -36,5 +36,10 @@ export const appointmentService = {
       method: 'POST',
     });
     return res.data?.appointment || res.data || res;
-  }
+  },
+
+  async getAgoraToken(sessionId) {
+    const res = await apiRequest(`/appointments/${sessionId}/agora-token`);
+    return res?.data || res;
+  },
 };

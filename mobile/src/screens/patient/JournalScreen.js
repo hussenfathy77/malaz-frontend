@@ -6,10 +6,12 @@ import { Card } from '../../components/common/Card';
 import { Button } from '../../components/common/Button';
 import { InputField } from '../../components/common/InputField';
 import { useAuth } from '../../context/AuthContext';
+import { useLanguage } from '../../context/LanguageContext';
 import { toolkitService } from '../../services/toolkitService';
 
 export const JournalScreen = ({ onBack }) => {
   const { role } = useAuth();
+  const { isArabic } = useLanguage();
   const [content, setContent] = useState('');
   const [journals, setJournals] = useState([]);
   const [loading, setLoading] = useState(false);
@@ -75,8 +77,12 @@ export const JournalScreen = ({ onBack }) => {
             <Ionicons name="arrow-back" size={22} color={colors.text} />
           </TouchableOpacity>
         )}
-        <Text style={styles.title}>Reflective Journal</Text>
-        <Text style={styles.subtitle}>A private, safe space to untangle your thoughts and cultivate clarity</Text>
+        <Text style={styles.title}>{isArabic ? 'يومياتي التأملية' : 'Reflective Journal'}</Text>
+        <Text style={styles.subtitle}>
+          {isArabic
+            ? 'مساحة خاصة وآمنة لتفريغ أفكارك واستعادة هدوئك النفسي'
+            : 'A private, safe space to untangle your thoughts and cultivate clarity'}
+        </Text>
       </View>
 
       {/* Role Restriction Banner if not patient */}
@@ -84,7 +90,9 @@ export const JournalScreen = ({ onBack }) => {
         <Card style={styles.roleWarningCard}>
           <Ionicons name="information-circle" size={24} color={colors.primary} />
           <Text style={styles.roleWarningText}>
-            Personal journaling is reserved for patient profiles.
+            {isArabic
+              ? 'اليوميات الشخصية مخصصة لحسابات المرضى فقط.'
+              : 'Personal journaling is reserved for patient profiles.'}
           </Text>
         </Card>
       )}
@@ -93,20 +101,30 @@ export const JournalScreen = ({ onBack }) => {
       <Card style={styles.writeCard}>
         <View style={styles.promptHeader}>
           <Ionicons name="sparkles" size={18} color={colors.primary} />
-          <Text style={styles.promptTitle}>What's on your mind today?</Text>
+          <Text style={styles.promptTitle}>
+            {isArabic ? 'بماذا تفكر اليوم؟' : "What's on your mind today?"}
+          </Text>
         </View>
 
         <InputField
           value={content}
           onChangeText={setContent}
-          placeholder="Reflect on your day, challenges, gratitude, or moments of peace..."
+          placeholder={
+            isArabic
+              ? 'اكتب عن يومك، مشاعرك، التحديات، أو لحظات الامتنان...'
+              : 'Reflect on your day, challenges, gratitude, or moments of peace...'
+          }
           multiline
           numberOfLines={5}
           inputStyle={styles.journalInput}
         />
 
         <Button
-          title={submitting ? 'Saving Entry...' : 'Save Journal Entry'}
+          title={
+            submitting
+              ? isArabic ? 'جاري الحفظ...' : 'Saving Entry...'
+              : isArabic ? 'حفظ التدوينة' : 'Save Journal Entry'
+          }
           onPress={handleSaveJournal}
           loading={submitting}
           size="md"
@@ -116,14 +134,24 @@ export const JournalScreen = ({ onBack }) => {
       </Card>
 
       {/* Past Entries */}
-      <Text style={styles.entriesHeading}>Past Journal Logs</Text>
+      <Text style={styles.entriesHeading}>
+        {isArabic ? 'التدوينات السابقة' : 'Past Journal Logs'}
+      </Text>
       {loading ? (
-        <Text style={styles.loadingText}>Loading entries...</Text>
+        <Text style={styles.loadingText}>
+          {isArabic ? 'جاري تحميل اليوميات...' : 'Loading entries...'}
+        </Text>
       ) : !Array.isArray(journals) || journals.length === 0 ? (
         <Card style={styles.emptyCard}>
           <Ionicons name="book-outline" size={36} color={colors.textMuted} />
-          <Text style={styles.emptyTitle}>No Entries Recorded</Text>
-          <Text style={styles.emptyDesc}>Start writing to build your mindful personal reflection archive.</Text>
+          <Text style={styles.emptyTitle}>
+            {isArabic ? 'لا توجد تدوينات بعد' : 'No Entries Recorded'}
+          </Text>
+          <Text style={styles.emptyDesc}>
+            {isArabic
+              ? 'ابدأ بالكتابة لتكوين أرشيفك الشخصي اليومي.'
+              : 'Start writing to build your mindful personal reflection archive.'}
+          </Text>
         </Card>
       ) : (
         journals.map((j, idx) => (

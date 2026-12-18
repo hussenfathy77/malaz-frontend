@@ -1,9 +1,9 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import {
   View, Text, StyleSheet, TouchableOpacity, Alert,
-  ActivityIndicator, Modal, ScrollView, Platform, Dimensions
+  ActivityIndicator, Modal, ScrollView, Platform, Dimensions, Linking
 } from 'react-native';
-import { MapView, Marker, Circle, PROVIDER_GOOGLE } from '../../components/common/NativeMap';
+import { InteractiveMap } from '../../components/common/InteractiveMap';
 import * as Location from 'expo-location';
 import { Ionicons } from '@expo/vector-icons';
 import { colors } from '../../theme/colors';
@@ -11,11 +11,13 @@ import { Card } from '../../components/common/Card';
 import { Button } from '../../components/common/Button';
 import { Badge } from '../../components/common/Badge';
 import { doctorService } from '../../services/doctorService';
+import { useLanguage } from '../../context/LanguageContext';
 
 const { width: SCREEN_WIDTH } = Dimensions.get('window');
 const DEFAULT_RADIUS_KM = 50;
 
 export const NearbyDoctorsScreen = ({ onBack, onBookDoctor }) => {
+  const { isArabic } = useLanguage();
   const mapRef = useRef(null);
   const [userLocation, setUserLocation] = useState(null);
   const [nearbyDoctors, setNearbyDoctors] = useState([]);
@@ -24,7 +26,20 @@ export const NearbyDoctorsScreen = ({ onBack, onBookDoctor }) => {
   const [selectedDoctor, setSelectedDoctor] = useState(null);
   const [detailVisible, setDetailVisible] = useState(false);
   const [radiusKm, setRadiusKm] = useState(DEFAULT_RADIUS_KM);
-  const [viewMode, setViewMode] = useState(Platform.OS === 'web' || !MapView ? 'list' : 'map'); // 'map' | 'list'
+  const [viewMode, setViewMode] = useState(Platform.OS === 'web' ? 'list' : 'map');
+
+  const openInGoogleMaps = (doc) => {
+    const lat = doc.latitude ?? doc.doctor?.latitude;
+    const lng = doc.longitude ?? doc.doctor?.longitude;
+    const label = encodeURIComponent(doc.address || doc.user?.full_name || 'Clinic');
+    const url =
+      lat != null && lng != null
+        ? `https://www.google.com/maps/search/?api=1&query=${lat},${lng}`
+        : `https://www.google.com/maps/search/?api=1&query=${label}`;
+    Linking.openURL(url).catch(() => {
+      Alert.alert(isArabic ? 'تنبيه' : 'Notice', isArabic ? 'تعذر فتح خرائط جوجل.' : 'Could not open Google Maps.');
+    });
+  };
 
   const fetchNearbyDoctors = useCallback(async (lat, lng, km) => {
     try {
@@ -158,7 +173,7 @@ export const NearbyDoctorsScreen = ({ onBack, onBookDoctor }) => {
             {nearbyDoctors.length} doctor{nearbyDoctors.length !== 1 ? 's' : ''} within {radiusKm} km
           </Text>
         </View>
-        {MapView && (
+        {Platform.OS !== 'web' && (
           <TouchableOpacity
             style={styles.centerBtn}
             onPress={() => setViewMode(viewMode === 'map' ? 'list' : 'map')}
@@ -170,7 +185,7 @@ export const NearbyDoctorsScreen = ({ onBack, onBookDoctor }) => {
             />
           </TouchableOpacity>
         )}
-        {viewMode === 'map' && MapView && (
+        {viewMode === 'map' && Platform.OS !== 'web' && (
           <TouchableOpacity style={styles.centerBtn} onPress={handleCenterOnMe}>
             <Ionicons name="locate-outline" size={20} color={colors.primary} />
           </TouchableOpacity>
@@ -194,51 +209,14 @@ export const NearbyDoctorsScreen = ({ onBack, onBookDoctor }) => {
       </View>
 
       {/* View Content: Map View or List View */}
-      {viewMode === 'map' && MapView ? (
+      {viewMode === 'map' && Platform.OS !== 'web' ? (
         <>
-          <MapView
-            ref={mapRef}
-            style={styles.map}
-            provider={Platform.OS === 'android' ? PROVIDER_GOOGLE : undefined}
-            initialRegion={getInitialRegion()}
-            showsUserLocation
-            showsMyLocationButton={false}
-            showsCompass
-          >
-            {/* Search radius circle */}
-            {userLocation && (
-              <Circle
-                center={userLocation}
-                radius={radiusKm * 1000}
-                strokeColor={colors.primary + '55'}
-                fillColor={colors.primary + '10'}
-                strokeWidth={1.5}
-              />
-            )}
-
-            {/* Doctor markers */}
-            {nearbyDoctors.map((doc) => {
-              const lat = doc.latitude ?? doc.doctor?.latitude;
-              const lng = doc.longitude ?? doc.doctor?.longitude;
-              if (!lat || !lng) return null;
-              return (
-                <Marker
-                  key={doc.id}
-                  coordinate={{ latitude: parseFloat(lat), longitude: parseFloat(lng) }}
-                  title={doc.user?.full_name || doc.full_name || 'Doctor'}
-                  description={doc.specialization || ''}
-                  onPress={() => handleMarkerPress(doc)}
-                >
-                  <View style={styles.markerContainer}>
-                    <View style={styles.markerBubble}>
-                      <Ionicons name="medical" size={16} color="#FFFFFF" />
-                    </View>
-                    <View style={styles.markerTail} />
-                  </View>
-                </Marker>
-              );
-            })}
-          </MapView>
+          <InteractiveMap
+            userLocation={userLocation}
+            doctors={nearbyDoctors}
+            radiusKm={radiusKm}
+            onSelectDoctor={handleMarkerPress}
+          />
 
           {/* Bottom Doctor List */}
           {nearbyDoctors.length > 0 && (
@@ -319,16 +297,25 @@ export const NearbyDoctorsScreen = ({ onBack, onBookDoctor }) => {
 
                   <View style={styles.verticalCardFooter}>
                     <Text style={styles.priceTag}>
-                      {doc.session_price != null ? `${doc.session_price} EGP / session` : 'Consultation'}
+                      {doc.session_price != null ? `${doc.session_price} EGP` : (isArabic ? 'استشارة' : 'Consultation')}
                     </Text>
-                    <Button
-                      title="Book In-Person"
-                      size="sm"
-                      onPress={() => {
-                        setSelectedDoctor(doc);
-                        setDetailVisible(true);
-                      }}
-                    />
+                    <View style={{ flexDirection: 'row', gap: 8 }}>
+                      <Button
+                        title={isArabic ? 'خرائط جوجل' : 'Google Maps'}
+                        variant="outline"
+                        size="sm"
+                        icon={<Ionicons name="map-outline" size={14} color={colors.primary} />}
+                        onPress={() => openInGoogleMaps(doc)}
+                      />
+                      <Button
+                        title={isArabic ? 'حجز حضوري' : 'Book'}
+                        size="sm"
+                        onPress={() => {
+                          setSelectedDoctor(doc);
+                          setDetailVisible(true);
+                        }}
+                      />
+                    </View>
                   </View>
                 </Card>
               );

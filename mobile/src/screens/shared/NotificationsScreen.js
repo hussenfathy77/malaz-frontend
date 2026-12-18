@@ -4,8 +4,10 @@ import { Ionicons } from '@expo/vector-icons';
 import { colors } from '../../theme/colors';
 import { Card } from '../../components/common/Card';
 import { notificationService } from '../../services/notificationService';
+import { useLanguage } from '../../context/LanguageContext';
 
 export const NotificationsScreen = ({ onBack }) => {
+  const { isArabic } = useLanguage();
   const [notifications, setNotifications] = useState([]);
   const [loading, setLoading] = useState(false);
 
@@ -52,22 +54,32 @@ export const NotificationsScreen = ({ onBack }) => {
           </TouchableOpacity>
         )}
         <View style={styles.titleRow}>
-          <Text style={styles.title}>Notifications</Text>
+          <Text style={styles.title}>{isArabic ? 'الإشعارات' : 'Notifications'}</Text>
           {notifications.length > 0 && (
             <TouchableOpacity onPress={handleMarkAll}>
-              <Text style={styles.markAllText}>Mark all read</Text>
+              <Text style={styles.markAllText}>
+                {isArabic ? 'تحديد الكل كمقروء' : 'Mark all read'}
+              </Text>
             </TouchableOpacity>
           )}
         </View>
       </View>
 
       {loading ? (
-        <Text style={styles.loadingText}>Loading notifications...</Text>
+        <Text style={styles.loadingText}>
+          {isArabic ? 'جاري تحميل الإشعارات...' : 'Loading notifications...'}
+        </Text>
       ) : notifications.length === 0 ? (
         <Card style={styles.emptyCard}>
           <Ionicons name="notifications-off-outline" size={38} color={colors.textMuted} />
-          <Text style={styles.emptyTitle}>All Caught Up</Text>
-          <Text style={styles.emptyDesc}>You have no unread notifications or clinical alerts.</Text>
+          <Text style={styles.emptyTitle}>
+            {isArabic ? 'لا توجد إشعارات جديدة' : 'All Caught Up'}
+          </Text>
+          <Text style={styles.emptyDesc}>
+            {isArabic
+              ? 'ليس لديك أي إشعارات أو تنبيهات غير مقروءة.'
+              : 'You have no unread notifications or clinical alerts.'}
+          </Text>
         </Card>
       ) : (
         notifications.map((n) => (

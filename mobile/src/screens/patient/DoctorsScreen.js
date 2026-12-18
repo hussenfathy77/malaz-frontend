@@ -9,8 +9,10 @@ import { InputField } from '../../components/common/InputField';
 import { doctorService } from '../../services/doctorService';
 import { appointmentService } from '../../services/appointmentService';
 import { getFullMediaUrl } from '../../config/api';
+import { useLanguage } from '../../context/LanguageContext';
 
 export const DoctorsScreen = ({ onBack, onNavigateToAppointments }) => {
+  const { isArabic } = useLanguage();
   const [doctors, setDoctors] = useState([]);
   const [search, setSearch] = useState('');
   const [selectedDoctor, setSelectedDoctor] = useState(null);
@@ -207,26 +209,34 @@ export const DoctorsScreen = ({ onBack, onNavigateToAppointments }) => {
             <Ionicons name="arrow-back" size={22} color={colors.text} />
           </TouchableOpacity>
         )}
-        <Text style={styles.title}>Find Specialists</Text>
-        <Text style={styles.subtitle}>Connect with licensed mental health professionals for confidential telehealth consultations</Text>
+        <Text style={styles.title}>{isArabic ? 'الأطباء المختصون' : 'Find Specialists'}</Text>
+        <Text style={styles.subtitle}>
+          {isArabic
+            ? 'تواصل مع أطباء ومختصين معتمدين لجلسات استشارية آمنة وسرية'
+            : 'Connect with licensed mental health professionals for confidential telehealth consultations'}
+        </Text>
       </View>
 
       {/* Search Bar */}
       <InputField
         value={search}
         onChangeText={setSearch}
-        placeholder="Search by name, therapy approach, or specialty..."
+        placeholder={isArabic ? 'ابحث بالاسم أو التخصص...' : 'Search by name, therapy approach, or specialty...'}
         leftIcon={<Ionicons name="search" size={20} color={colors.textSecondary} />}
         style={styles.searchBar}
       />
 
       {loading ? (
-        <Text style={styles.emptyText}>Loading specialists...</Text>
+        <Text style={styles.emptyText}>{isArabic ? 'جاري تحميل الأطباء...' : 'Loading specialists...'}</Text>
       ) : filteredDoctors.length === 0 ? (
         <Card style={styles.emptyCard}>
           <Ionicons name="people-outline" size={40} color={colors.textMuted} />
-          <Text style={styles.emptyCardTitle}>No Specialists Found</Text>
-          <Text style={styles.emptyCardDesc}>No doctors are registered matching your criteria. Please check back soon.</Text>
+          <Text style={styles.emptyCardTitle}>{isArabic ? 'لا يوجد أطباء' : 'No Specialists Found'}</Text>
+          <Text style={styles.emptyCardDesc}>
+            {isArabic
+              ? 'لا يوجد أطباء يطابقون بحثك حالياً. يرجى المحاولة لاحقاً.'
+              : 'No doctors are registered matching your criteria. Please check back soon.'}
+          </Text>
         </Card>
       ) : (
         filteredDoctors.map((doc) => (

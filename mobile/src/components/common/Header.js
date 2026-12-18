@@ -3,17 +3,19 @@ import { View, Text, StyleSheet, TouchableOpacity, Image } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { colors } from '../../theme/colors';
 import { useAuth } from '../../context/AuthContext';
+import { useLanguage } from '../../context/LanguageContext';
 import { getFullMediaUrl } from '../../config/api';
 
 export const Header = ({ title, subtitle, onNotificationPress, unreadCount = 0 }) => {
   const { user, role } = useAuth();
+  const { t } = useLanguage();
 
   const getRoleLabel = (r) => {
     switch (r) {
-      case 'DOCTOR': return 'Specialist';
-      case 'CAREGIVER': return 'Caregiver';
-      case 'ADMIN': return 'Admin';
-      default: return 'Patient';
+      case 'DOCTOR': return t('roleDoctor');
+      case 'CAREGIVER': return t('roleCaregiver');
+      case 'ADMIN': return t('roleAdmin');
+      default: return t('rolePatient');
     }
   };
 
@@ -36,7 +38,7 @@ export const Header = ({ title, subtitle, onNotificationPress, unreadCount = 0 }
         <View style={styles.textContainer}>
           <View style={styles.titleRow}>
             <Text style={styles.title}>{title || user?.full_name || 'Malaz'}</Text>
-            <Text style={styles.roleTag}>{getRoleLabel(role)}</Text>
+            {role !== 'DOCTOR' && role !== 'PATIENT' && <Text style={styles.roleTag}>{getRoleLabel(role)}</Text>}
           </View>
           {subtitle ? (
             <Text style={styles.subtitle}>{subtitle}</Text>

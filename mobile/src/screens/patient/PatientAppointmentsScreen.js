@@ -105,7 +105,7 @@ export const PatientAppointmentsScreen = ({ onBack, onJoinCall }) => {
           </TouchableOpacity>
         )}
         <Text style={styles.title}>My Consultations</Text>
-        <Text style={styles.subtitle}>Manage your upcoming therapy appointments and telehealth links</Text>
+        <Text style={styles.subtitle}>Manage your upcoming therapy appointments and join in-app video sessions</Text>
       </View>
 
       {/* Tabs */}
@@ -174,9 +174,9 @@ export const PatientAppointmentsScreen = ({ onBack, onJoinCall }) => {
                 </View>
               ) : null}
 
-              {apt.status === 'CONFIRMED' && apt.meeting_link && apt.appointment_type !== 'OFFLINE' && (
+              {apt.status === 'CONFIRMED' && apt.appointment_type !== 'OFFLINE' && (
                 <Button
-                  title="Join Video Room"
+                  title="Join Call"
                   size="sm"
                   icon={<Ionicons name="videocam-outline" size={16} color="#FFFFFF" />}
                   style={styles.actionBtn}

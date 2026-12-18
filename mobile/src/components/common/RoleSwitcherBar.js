@@ -7,15 +7,15 @@ export const RoleSwitcherBar = () => {
   const { role, switchRole } = useAuth();
 
   const roles = [
-    { key: 'PATIENT', label: 'المريض', icon: '🧑' },
-    { key: 'DOCTOR', label: 'الطبيب', icon: '🩺' },
-    { key: 'CAREGIVER', label: 'المرافق', icon: '🤝' },
-    { key: 'ADMIN', label: 'الإدارة', icon: '🛡️' },
+    { key: 'PATIENT', label: 'Patient', icon: '🧑' },
+    { key: 'DOCTOR', label: 'Doctor', icon: '🩺' },
+    { key: 'CAREGIVER', label: 'Caregiver', icon: '🤝' },
+    { key: 'ADMIN', label: 'Admin', icon: '🛡️' },
   ];
 
   return (
     <View style={styles.container}>
-      <Text style={styles.label}>تبديل الدور للتجربة السريعة:</Text>
+      <Text style={styles.label}>Quick Role Switch:</Text>
       <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.scroll}>
         {roles.map((r) => {
           const isActive = role === r.key;
@@ -47,17 +47,17 @@ const styles = StyleSheet.create({
   label: {
     fontSize: 11,
     color: colors.textMuted,
-    textAlign: 'right',
+    textAlign: 'left',
     marginBottom: 4,
     fontWeight: '600',
   },
   scroll: {
-    flexDirection: 'row-reverse',
+    flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
   },
   pill: {
-    flexDirection: 'row-reverse',
+    flexDirection: 'row',
     alignItems: 'center',
     backgroundColor: colors.surface,
     paddingVertical: 6,
@@ -73,7 +73,7 @@ const styles = StyleSheet.create({
   },
   icon: {
     fontSize: 14,
-    marginLeft: 6,
+    marginRight: 6,
   },
   text: {
     fontSize: 12,

@@ -1,14 +1,17 @@
 import React, { useState, useEffect } from 'react';
-import { View, Text, StyleSheet, ScrollView, TouchableOpacity, RefreshControl, Modal } from 'react-native';
+import { View, Text, StyleSheet, ScrollView, TouchableOpacity, RefreshControl, Modal, Image } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { colors } from '../../theme/colors';
 import { Card } from '../../components/common/Card';
 import { Button } from '../../components/common/Button';
 import { Badge } from '../../components/common/Badge';
 import { doctorService } from '../../services/doctorService';
+import { getFullMediaUrl } from '../../config/api';
+import { useLanguage } from '../../context/LanguageContext';
 import { clinicalNotesService } from '../../services/clinicalNotesService';
 
 export const DoctorPatientsScreen = ({ onBack, onNavigateToNotes }) => {
+  const { isArabic } = useLanguage();
   const [patients, setPatients] = useState([]);
   const [loading, setLoading] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
@@ -83,9 +86,11 @@ export const DoctorPatientsScreen = ({ onBack, onNavigateToNotes }) => {
             <Ionicons name="arrow-back" size={22} color={colors.text} />
           </TouchableOpacity>
         )}
-        <Text style={styles.title}>My Clinical Patients</Text>
+        <Text style={styles.title}>{isArabic ? 'مرضاي' : 'My Clinical Patients'}</Text>
         <Text style={styles.subtitle}>
-          Patients who have consulted with you, their medical contact, and documented histories.
+          {isArabic
+            ? 'المرضى الذين تواصلوا معك وسجلاتهم الطبية وتاريخهم.'
+            : 'Patients who have consulted with you, their medical contact, and documented histories.'}
         </Text>
       </View>
 
@@ -94,7 +99,9 @@ export const DoctorPatientsScreen = ({ onBack, onNavigateToNotes }) => {
         <View style={styles.statsRow}>
           <View>
             <Text style={styles.statsNumber}>{patients.length}</Text>
-            <Text style={styles.statsLabel}>Total Consulted Patients</Text>
+            <Text style={styles.statsLabel}>
+              {isArabic ? 'إجمالي المرضى' : 'Total Consulted Patients'}
+            </Text>
           </View>
           <View style={styles.iconCircle}>
             <Ionicons name="people" size={28} color={colors.primary} />
@@ -103,32 +110,56 @@ export const DoctorPatientsScreen = ({ onBack, onNavigateToNotes }) => {
       </Card>
 
       {/* Patients List */}
-      <Text style={styles.sectionHeading}>Patient Directory</Text>
+      <Text style={styles.sectionHeading}>
+        {isArabic ? 'دليل المرضى' : 'Patient Directory'}
+      </Text>
       {loading && patients.length === 0 ? (
-        <Text style={styles.loadingText}>Loading patient records...</Text>
+        <Text style={styles.loadingText}>
+          {isArabic ? 'جاري تحميل سجلات المرضى...' : 'Loading patient records...'}
+        </Text>
       ) : patients.length === 0 ? (
         <Card style={styles.emptyCard}>
           <Ionicons name="people-outline" size={40} color={colors.textMuted} />
-          <Text style={styles.emptyTitle}>No Registered Patients Yet</Text>
+          <Text style={styles.emptyTitle}>
+            {isArabic ? 'لا يوجد مرضى مسجلون بعد' : 'No Registered Patients Yet'}
+          </Text>
           <Text style={styles.emptyDesc}>
-            Patients will automatically appear here once they schedule their first consultation session.
+            {isArabic
+              ? 'سيظهر المرضى هنا تلقائياً بمجرد حجز أول جلسة معك.'
+              : 'Patients will automatically appear here once they schedule their first consultation session.'}
           </Text>
         </Card>
       ) : (
         patients.map((pat) => (
           <Card key={pat.id} style={styles.patientCard}>
             <View style={styles.cardHeader}>
-              <View style={styles.avatarBox}>
-                <Text style={styles.avatarChar}>
-                  {pat.user?.full_name ? pat.user.full_name.charAt(0).toUpperCase() : 'P'}
-                </Text>
-              </View>
+              {pat.user?.profile_pic ? (
+                <Image
+                  source={{ uri: getFullMediaUrl(pat.user.profile_pic) }}
+                  style={styles.avatarImage}
+                />
+              ) : (
+                <View style={styles.avatarBox}>
+                  <Text style={styles.avatarChar}>
+                    {pat.user?.full_name ? pat.user.full_name.charAt(0).toUpperCase() : 'P'}
+                  </Text>
+                </View>
+              )}
               <View style={styles.infoCol}>
-                <Text style={styles.patientName}>{pat.user?.full_name || 'Patient'}</Text>
+                <Text style={styles.patientName}>{pat.user?.full_name || (isArabic ? 'مريض' : 'Patient')}</Text>
                 <Text style={styles.patientEmail}>{pat.user?.email || 'N/A'}</Text>
-                {pat.gender ? (
-                  <Text style={styles.patientMeta}>Gender: {pat.gender}</Text>
-                ) : null}
+                <View style={styles.metaTagsRow}>
+                  {pat.gender ? (
+                    <Text style={styles.patientMeta}>
+                      {isArabic ? 'النوع:' : 'Gender:'} {pat.gender}
+                    </Text>
+                  ) : null}
+                  {pat.date_of_birth ? (
+                    <Text style={styles.patientMeta}>
+                      • {isArabic ? 'الميلاد:' : 'DOB:'} {new Date(pat.date_of_birth).toLocaleDateString()}
+                    </Text>
+                  ) : null}
+                </View>
               </View>
               <Badge status="ACTIVE" />
             </View>
@@ -152,7 +183,7 @@ export const DoctorPatientsScreen = ({ onBack, onNavigateToNotes }) => {
 
             <View style={styles.cardActions}>
               <Button
-                title="View Records & Notes"
+                title={isArabic ? 'عرض السجل والملاحظات' : 'View Records & Notes'}
                 size="sm"
                 variant="outline"
                 icon={<Ionicons name="document-text-outline" size={15} color={colors.primary} />}
@@ -383,12 +414,25 @@ const styles = StyleSheet.create({
     marginBottom: 12,
   },
   avatarBox: {
-    width: 44,
-    height: 44,
-    borderRadius: 22,
+    width: 48,
+    height: 48,
+    borderRadius: 24,
     backgroundColor: colors.primaryMuted,
     alignItems: 'center',
     justifyContent: 'center',
+  },
+  avatarImage: {
+    width: 48,
+    height: 48,
+    borderRadius: 24,
+    borderWidth: 1.5,
+    borderColor: colors.primary,
+  },
+  metaTagsRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 6,
+    marginTop: 2,
   },
   avatarChar: {
     fontSize: 18,

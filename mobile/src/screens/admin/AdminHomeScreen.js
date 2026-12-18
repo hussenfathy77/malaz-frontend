@@ -10,6 +10,7 @@ import {
   Linking,
   Modal,
   FlatList,
+  Image,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { colors } from '../../theme/colors';
@@ -19,16 +20,23 @@ import { Badge } from '../../components/common/Badge';
 import { InputField } from '../../components/common/InputField';
 import { adminService } from '../../services/adminService';
 import { communityService } from '../../services/communityService';
+import { getFullMediaUrl, getFriendlyErrorMessage } from '../../config/api';
+import { useLanguage } from '../../context/LanguageContext';
 
 export const AdminHomeScreen = ({ onNavigate }) => {
+  const { t } = useLanguage();
   const [activeTab, setActiveTab] = useState('DOCTORS'); // 'DOCTORS' | 'USERS' | 'CIRCLES'
 
   // Doctors State
   const [unverifiedDoctors, setUnverifiedDoctors] = useState([]);
+  const [selectedDoctor, setSelectedDoctor] = useState(null);
+  const [reviewModalVisible, setReviewModalVisible] = useState(false);
+  const [processingDoctor, setProcessingDoctor] = useState(false);
 
   // Users State
   const [users, setUsers] = useState([]);
   const [userSearch, setUserSearch] = useState('');
+  const [userFilter, setUserFilter] = useState('ALL'); // 'ALL' | 'PATIENT' | 'DOCTOR' | 'SUSPENDED'
 
   // Circles State
   const [circles, setCircles] = useState([]);
@@ -74,14 +82,63 @@ export const AdminHomeScreen = ({ onNavigate }) => {
     setRefreshing(false);
   };
 
+  const handleOpenDoctorReview = (doc) => {
+    setSelectedDoctor(doc);
+    setReviewModalVisible(true);
+  };
+
   const handleVerifyDoctor = async (docId) => {
+    setProcessingDoctor(true);
     try {
       await adminService.verifyDoctor(docId);
-      Alert.alert('Practitioner Verified', 'The doctor credentials have been certified successfully.');
+      setReviewModalVisible(false);
+      setSelectedDoctor(null);
+      Alert.alert(t('doctorVerifiedTitle'), t('doctorVerifiedMsg'));
       loadData();
     } catch (err) {
-      Alert.alert('Error', err.message || 'Failed to verify doctor.');
+      Alert.alert(t('error'), getFriendlyErrorMessage(err, 'Failed to verify doctor.'));
+    } finally {
+      setProcessingDoctor(false);
     }
+  };
+
+  const handleRejectDoctor = (doc) => {
+    const targetUserId = doc.user?.id || doc.user_id;
+    if (!targetUserId) {
+      Alert.alert(t('error'), 'Could not identify this doctor account.');
+      return;
+    }
+    Alert.alert(
+      t('rejectConfirmTitle'),
+      t('rejectConfirmMsg'),
+      [
+        { text: t('cancel'), style: 'cancel' },
+        {
+          text: t('rejectAndSuspend'),
+          style: 'destructive',
+          onPress: async () => {
+            setProcessingDoctor(true);
+            try {
+              await adminService.updateUserStatus(targetUserId, 'SUSPENDED');
+              setReviewModalVisible(false);
+              setSelectedDoctor(null);
+              Alert.alert(t('doctorRejectedTitle'), t('doctorRejectedMsg'));
+              loadData();
+            } catch (err) {
+              Alert.alert(t('error'), getFriendlyErrorMessage(err, 'Failed to reject doctor application.'));
+            } finally {
+              setProcessingDoctor(false);
+            }
+          },
+        },
+      ]
+    );
+  };
+
+  const isImageUrl = (url) => {
+    if (!url) return false;
+    const clean = url.split('?')[0].toLowerCase();
+    return clean.endsWith('.jpg') || clean.endsWith('.jpeg') || clean.endsWith('.png') || clean.endsWith('.webp');
   };
 
   const handleToggleUserStatus = async (user) => {
@@ -231,25 +288,26 @@ export const AdminHomeScreen = ({ onNavigate }) => {
       >
       {/* Header */}
       <View style={styles.header}>
-        <Text style={styles.title}>Administration Hub</Text>
-        <Text style={styles.subtitle}>
-          Supervise clinical licenses, platform user statuses, and community circles compliance
-        </Text>
+        <Text style={styles.title}>{t('adminTitle')}</Text>
+        <Text style={styles.subtitle}>{t('adminSubtitle')}</Text>
       </View>
 
       {/* KPI Stats */}
       <View style={styles.statsRow}>
-        <Card style={styles.statCard}>
-          <Text style={styles.statVal}>{unverifiedDoctors.length}</Text>
-          <Text style={styles.statLabel}>Pending Doctors</Text>
+        <Card style={[styles.statCard, { backgroundColor: '#FFFBEB', borderColor: '#FDE68A' }]}>
+          <Ionicons name="shield-half-outline" size={18} color="#D97706" style={{ marginBottom: 4 }} />
+          <Text style={[styles.statVal, { color: '#B45309' }]}>{unverifiedDoctors.length}</Text>
+          <Text style={styles.statLabel}>{t('pendingDoctors')}</Text>
         </Card>
-        <Card style={styles.statCard}>
+        <Card style={[styles.statCard, { backgroundColor: '#ECFDF5', borderColor: '#A7F3D0' }]}>
+          <Ionicons name="people-outline" size={18} color={colors.primary} style={{ marginBottom: 4 }} />
           <Text style={[styles.statVal, { color: colors.primary }]}>{users.length || '30+'}</Text>
-          <Text style={styles.statLabel}>Platform Accounts</Text>
+          <Text style={styles.statLabel}>{t('platformAccounts')}</Text>
         </Card>
-        <Card style={styles.statCard}>
-          <Text style={[styles.statVal, { color: colors.secondary }]}>Active</Text>
-          <Text style={styles.statLabel}>API Health</Text>
+        <Card style={[styles.statCard, { backgroundColor: '#F0FDF4', borderColor: '#BBF7D0' }]}>
+          <Ionicons name="pulse-outline" size={18} color="#15803D" style={{ marginBottom: 4 }} />
+          <Text style={[styles.statVal, { color: '#15803D' }]}>{t('active')}</Text>
+          <Text style={styles.statLabel}>{t('apiHealth')}</Text>
         </Card>
       </View>
 
@@ -260,13 +318,20 @@ export const AdminHomeScreen = ({ onNavigate }) => {
           onPress={() => setActiveTab('DOCTORS')}
           activeOpacity={0.7}
         >
-          <Text
-            numberOfLines={1}
-            adjustsFontSizeToFit
-            style={[styles.tabText, activeTab === 'DOCTORS' && styles.tabTextActive]}
-          >
-            Doctor Approvals
-          </Text>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
+            <Text
+              numberOfLines={1}
+              adjustsFontSizeToFit
+              style={[styles.tabText, activeTab === 'DOCTORS' && styles.tabTextActive]}
+            >
+              {t('tabDoctorApprovals')}
+            </Text>
+            {unverifiedDoctors.length > 0 && (
+              <View style={styles.pendingDot}>
+                <Text style={styles.pendingDotText}>{unverifiedDoctors.length}</Text>
+              </View>
+            )}
+          </View>
         </TouchableOpacity>
 
         <TouchableOpacity
@@ -279,7 +344,7 @@ export const AdminHomeScreen = ({ onNavigate }) => {
             adjustsFontSizeToFit
             style={[styles.tabText, activeTab === 'USERS' && styles.tabTextActive]}
           >
-            User Directory
+            {t('tabUserDirectory')}
           </Text>
         </TouchableOpacity>
 
@@ -293,7 +358,7 @@ export const AdminHomeScreen = ({ onNavigate }) => {
             adjustsFontSizeToFit
             style={[styles.tabText, activeTab === 'CIRCLES' && styles.tabTextActive]}
           >
-            Safe Circles
+            {t('tabSafeCircles')}
           </Text>
         </TouchableOpacity>
       </View>
@@ -301,54 +366,63 @@ export const AdminHomeScreen = ({ onNavigate }) => {
       {/* TAB 1: DOCTORS APPROVALS */}
       {activeTab === 'DOCTORS' && (
         <>
-          <Text style={styles.sectionHeading}>Specialist Verification Queue</Text>
+          <Text style={styles.sectionHeading}>{t('verificationQueue')}</Text>
           {loading && unverifiedDoctors.length === 0 ? (
-            <Text style={styles.loadingText}>Loading verification queue...</Text>
+            <Text style={styles.loadingText}>{t('loadingQueue')}</Text>
           ) : unverifiedDoctors.length === 0 ? (
             <Card style={styles.emptyCard}>
               <Ionicons name="checkmark-circle-outline" size={40} color={colors.success} />
-              <Text style={styles.emptyTitle}>Queue Clear</Text>
-              <Text style={styles.emptyDesc}>All clinical practitioners have been certified.</Text>
+              <Text style={styles.emptyTitle}>{t('queueClear')}</Text>
+              <Text style={styles.emptyDesc}>{t('queueClearDesc')}</Text>
             </Card>
           ) : (
             unverifiedDoctors.map((doc) => (
-              <Card key={doc.id} style={styles.card}>
-                <View style={styles.cardTop}>
-                  <View style={styles.infoCol}>
-                    <Text style={styles.itemTitle}>{doc.user?.full_name}</Text>
-                    <Text style={styles.itemSubtitle}>{doc.specialization}</Text>
-                    <Text style={styles.itemMeta}>{doc.user?.email}</Text>
-                    <Text style={[styles.itemMeta, { marginTop: 4 }]}>
-                      Rate: ${doc.session_price} / session
+              <TouchableOpacity
+                key={doc.id}
+                activeOpacity={0.85}
+                onPress={() => handleOpenDoctorReview(doc)}
+              >
+                <Card style={styles.card}>
+                  <View style={styles.cardTop}>
+                    <View style={styles.infoCol}>
+                      <Text style={styles.itemTitle}>{doc.user?.full_name}</Text>
+                      <Text style={styles.itemSubtitle}>{doc.specialization}</Text>
+                      <Text style={styles.itemMeta}>{doc.user?.email}</Text>
+                      <Text style={[styles.itemMeta, { marginTop: 4 }]}>
+                        {t('sessionPrice')}: ${doc.session_price}
+                      </Text>
+                    </View>
+                    <Badge status="UNVERIFIED" />
+                  </View>
+
+                  {doc.bio ? (
+                    <Text style={styles.bioText} numberOfLines={2}>
+                      {doc.bio}
+                    </Text>
+                  ) : null}
+
+                  <View style={styles.tapHintRow}>
+                    <Ionicons
+                      name={doc.certificate_url ? 'document-attach-outline' : 'alert-circle-outline'}
+                      size={15}
+                      color={doc.certificate_url ? colors.primary : colors.textMuted}
+                    />
+                    <Text style={[styles.tapHintText, doc.certificate_url && { color: colors.primary }]}>
+                      {doc.certificate_url ? t('tapToReview') : t('noCertificate')}
                     </Text>
                   </View>
-                  <Badge status="UNVERIFIED" />
-                </View>
 
-                {doc.bio ? <Text style={styles.bioText}>{doc.bio}</Text> : null}
-
-                {doc.certificate_url ? (
-                  <TouchableOpacity
-                    style={styles.certLink}
-                    onPress={() => Linking.openURL(doc.certificate_url)}
-                  >
-                    <Ionicons name="document-text-outline" size={15} color={colors.primary} />
-                    <Text style={styles.certLinkText}>View Certificate / License</Text>
-                  </TouchableOpacity>
-                ) : (
-                  <Text style={styles.noCert}>No certificate uploaded yet</Text>
-                )}
-
-                <View style={styles.actionRow}>
-                  <Button
-                    title="Certify & Verify Doctor"
-                    size="sm"
-                    icon={<Ionicons name="shield-checkmark-outline" size={16} color="#FFFFFF" />}
-                    onPress={() => handleVerifyDoctor(doc.id)}
-                    style={{ flex: 1 }}
-                  />
-                </View>
-              </Card>
+                  <View style={styles.actionRow}>
+                    <Button
+                      title={t('reviewDoctorDetails')}
+                      size="sm"
+                      icon={<Ionicons name="eye-outline" size={16} color="#FFFFFF" />}
+                      onPress={() => handleOpenDoctorReview(doc)}
+                      style={{ flex: 1 }}
+                    />
+                  </View>
+                </Card>
+              </TouchableOpacity>
             ))
           )}
         </>
@@ -363,41 +437,77 @@ export const AdminHomeScreen = ({ onNavigate }) => {
               onChangeText={(text) => {
                 setUserSearch(text);
               }}
-              placeholder="Search by name or email..."
+              placeholder={t('searchUsersPlaceholder')}
               leftIcon={<Ionicons name="search" size={18} color={colors.textSecondary} />}
             />
             <Button
-              title="Search"
+              title={t('search')}
               size="sm"
               onPress={loadData}
               style={{ marginBottom: 16 }}
             />
           </View>
 
-          <Text style={styles.sectionHeading}>Registered Platform Users ({users.length})</Text>
+          {/* Quick Filter Pills */}
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginBottom: 12 }}>
+            <View style={{ flexDirection: 'row', gap: 8 }}>
+              {[
+                { key: 'ALL', label: 'All' },
+                { key: 'PATIENT', label: t('rolePatient') },
+                { key: 'DOCTOR', label: t('roleDoctor') },
+                { key: 'SUSPENDED', label: 'Suspended' },
+              ].map((f) => (
+                <TouchableOpacity
+                  key={f.key}
+                  style={[styles.filterPill, userFilter === f.key && styles.filterPillActive]}
+                  onPress={() => setUserFilter(f.key)}
+                >
+                  <Text style={[styles.filterPillText, userFilter === f.key && styles.filterPillTextActive]}>
+                    {f.label}
+                  </Text>
+                </TouchableOpacity>
+              ))}
+            </View>
+          </ScrollView>
+
+          <Text style={styles.sectionHeading}>{t('registeredUsers')} ({users.filter((u) => {
+            if (userFilter === 'ALL') return true;
+            if (userFilter === 'SUSPENDED') return u.account_status === 'SUSPENDED';
+            return u.role === userFilter;
+          }).length})</Text>
           {loading && users.length === 0 ? (
-            <Text style={styles.loadingText}>Loading users...</Text>
-          ) : users.length === 0 ? (
+            <Text style={styles.loadingText}>{t('loadingUsers')}</Text>
+          ) : users.filter((u) => {
+            if (userFilter === 'ALL') return true;
+            if (userFilter === 'SUSPENDED') return u.account_status === 'SUSPENDED';
+            return u.role === userFilter;
+          }).length === 0 ? (
             <Card style={styles.emptyCard}>
               <Ionicons name="people-outline" size={40} color={colors.textMuted} />
-              <Text style={styles.emptyTitle}>No Users Found</Text>
-              <Text style={styles.emptyDesc}>No accounts match your search filter.</Text>
+              <Text style={styles.emptyTitle}>{t('noUsersFound')}</Text>
+              <Text style={styles.emptyDesc}>{t('noUsersDesc')}</Text>
             </Card>
           ) : (
-            users.map((u) => (
+            users
+              .filter((u) => {
+                if (userFilter === 'ALL') return true;
+                if (userFilter === 'SUSPENDED') return u.account_status === 'SUSPENDED';
+                return u.role === userFilter;
+              })
+              .map((u) => (
               <Card key={u.id} style={styles.card}>
                 <View style={styles.cardTop}>
                   <View style={styles.infoCol}>
                     <Text style={styles.itemTitle}>{u.full_name}</Text>
                     <Text style={styles.itemSubtitle}>{u.email}</Text>
-                    <Text style={styles.itemMeta}>Role: {u.role}</Text>
+                    <Text style={styles.itemMeta}>{t('roleLabel')}: {u.role}</Text>
                   </View>
                   <Badge status={u.account_status || 'ACTIVE'} />
                 </View>
 
                 <View style={styles.actionRow}>
                   <Button
-                    title={u.account_status === 'ACTIVE' ? 'Suspend Account' : 'Reactivate Account'}
+                    title={u.account_status === 'ACTIVE' ? t('suspendAccount') : t('reactivateAccount')}
                     variant={u.account_status === 'ACTIVE' ? 'danger' : 'secondary'}
                     size="sm"
                     onPress={() => handleToggleUserStatus(u)}
@@ -413,14 +523,14 @@ export const AdminHomeScreen = ({ onNavigate }) => {
       {/* TAB 3: SAFE CIRCLES */}
       {activeTab === 'CIRCLES' && (
         <>
-          <Text style={styles.sectionHeading}>Active Community Circles ({circles.length})</Text>
+          <Text style={styles.sectionHeading}>{t('activeCircles')} ({circles.length})</Text>
           {loading && circles.length === 0 ? (
-            <Text style={styles.loadingText}>Loading circles...</Text>
+            <Text style={styles.loadingText}>{t('loadingCircles')}</Text>
           ) : circles.length === 0 ? (
             <Card style={styles.emptyCard}>
               <Ionicons name="chatbubbles-outline" size={40} color={colors.textMuted} />
-              <Text style={styles.emptyTitle}>No Safe Circles</Text>
-              <Text style={styles.emptyDesc}>No community discussion circles have been created yet.</Text>
+              <Text style={styles.emptyTitle}>{t('noSafeCircles')}</Text>
+              <Text style={styles.emptyDesc}>{t('noSafeCirclesDesc')}</Text>
             </Card>
           ) : (
             circles.map((c) => (
@@ -428,39 +538,41 @@ export const AdminHomeScreen = ({ onNavigate }) => {
                 <View style={styles.cardTop}>
                   <View style={styles.infoCol}>
                     <Text style={styles.itemTitle}>{c.name}</Text>
-                    <Text style={styles.itemSubtitle}>{c.description || 'Support circle'}</Text>
+                    <Text style={styles.itemSubtitle}>{c.description || t('supportCircle')}</Text>
                     <Text style={styles.itemMeta}>
-                      Members: {c._count?.members ?? (Array.isArray(c.members) ? c.members.length : 'Active')}
+                      {t('membersLabel')}: {c._count?.members ?? (Array.isArray(c.members) ? c.members.length : t('active'))}
                     </Text>
                   </View>
                 </View>
 
                 <View style={styles.actionRow}>
                   <Button
-                    title="Members"
+                    title={t('membersLabel')}
                     variant="outline"
                     size="sm"
-                    icon={<Ionicons name="people-outline" size={15} color={colors.primary} />}
+                    icon={<Ionicons name="people-outline" size={14} color={colors.primary} />}
                     onPress={() => handleOpenCircleMembers(c)}
-                    style={{ flex: 1 }}
+                    style={{ flex: 1, paddingHorizontal: 8 }}
+                    textStyle={{ fontSize: 12 }}
                   />
                   {onNavigate && (
                     <Button
-                      title="Open Chat"
+                      title={t('openChat')}
                       size="sm"
                       variant="primary"
-                      icon={<Ionicons name="chatbubbles-outline" size={15} color="#FFFFFF" />}
+                      icon={<Ionicons name="chatbubbles-outline" size={14} color="#FFFFFF" />}
                       onPress={() => onNavigate('circles')}
-                      style={{ flex: 1 }}
+                      style={{ flex: 1, paddingHorizontal: 8 }}
+                      textStyle={{ fontSize: 12 }}
                     />
                   )}
                   <Button
-                    title="Delete"
+                    title=""
                     variant="ghost"
                     size="sm"
-                    icon={<Ionicons name="trash-outline" size={16} color={colors.danger} />}
+                    icon={<Ionicons name="trash-outline" size={17} color={colors.danger} />}
                     onPress={() => handleDeleteCircle(c)}
-                    textStyle={{ color: colors.danger }}
+                    style={{ paddingHorizontal: 10 }}
                   />
                 </View>
               </Card>
@@ -478,7 +590,7 @@ export const AdminHomeScreen = ({ onNavigate }) => {
             <View style={{ flex: 1, paddingRight: 8 }}>
               <Text style={styles.modalTitle} numberOfLines={1}>{managingCircle?.name}</Text>
               <Text style={styles.modalSub}>
-                Circle Participants ({circleMembers.length}) · Moderation Hub
+                {t('circleParticipants')} ({circleMembers.length}) · {t('moderationHub')}
               </Text>
             </View>
             <TouchableOpacity onPress={() => setMembersModalVisible(false)}>
@@ -487,12 +599,12 @@ export const AdminHomeScreen = ({ onNavigate }) => {
           </View>
 
           {loadingMembers ? (
-            <Text style={styles.loadingText}>Loading circle participants...</Text>
+            <Text style={styles.loadingText}>{t('loadingParticipants')}</Text>
           ) : circleMembers.length === 0 ? (
             <View style={styles.emptyMembersBox}>
               <Ionicons name="people-outline" size={44} color={colors.textMuted} />
-              <Text style={styles.emptyTitle}>No Members Yet</Text>
-              <Text style={styles.emptyDesc}>No participants have joined this circle.</Text>
+              <Text style={styles.emptyTitle}>{t('noMembersYet')}</Text>
+              <Text style={styles.emptyDesc}>{t('noMembersDesc')}</Text>
             </View>
           ) : (
             <FlatList
@@ -572,6 +684,148 @@ export const AdminHomeScreen = ({ onNavigate }) => {
                 );
               }}
             />
+          )}
+        </View>
+      </View>
+    </Modal>
+
+    {/* Doctor Full Review & Certificate Modal */}
+    <Modal
+      visible={reviewModalVisible}
+      animationType="slide"
+      transparent={true}
+      onRequestClose={() => setReviewModalVisible(false)}
+    >
+      <View style={styles.modalOverlay}>
+        <View style={styles.reviewModalContent}>
+          <View style={styles.modalHeader}>
+            <Text style={styles.modalTitle}>{t('doctorReviewTitle')}</Text>
+            <TouchableOpacity
+              onPress={() => setReviewModalVisible(false)}
+              style={styles.closeBtn}
+            >
+              <Ionicons name="close" size={22} color={colors.text} />
+            </TouchableOpacity>
+          </View>
+
+          {selectedDoctor && (
+            <ScrollView showsVerticalScrollIndicator={false} style={{ maxHeight: 520 }}>
+              {/* Profile Header */}
+              <View style={styles.reviewProfileRow}>
+                {selectedDoctor.user?.profile_pic ? (
+                  <Image
+                    source={{ uri: getFullMediaUrl(selectedDoctor.user.profile_pic) }}
+                    style={styles.reviewAvatar}
+                  />
+                ) : (
+                  <View style={styles.reviewAvatarPlaceholder}>
+                    <Text style={styles.reviewAvatarLetter}>
+                      {selectedDoctor.user?.full_name?.charAt(0)?.toUpperCase() || 'D'}
+                    </Text>
+                  </View>
+                )}
+                <View style={{ flex: 1 }}>
+                  <Text style={styles.reviewDocName}>{selectedDoctor.user?.full_name}</Text>
+                  <Text style={styles.reviewDocSpec}>{selectedDoctor.specialization}</Text>
+                  <Text style={styles.reviewDocEmail}>{selectedDoctor.user?.email}</Text>
+                </View>
+                <Badge status={selectedDoctor.user?.account_status || 'UNVERIFIED'} />
+              </View>
+
+              {/* Details Section */}
+              <Text style={styles.reviewSectionLabel}>{t('doctorInfo')}</Text>
+              <View style={styles.reviewDetailsBox}>
+                <View style={styles.reviewDetailRow}>
+                  <Text style={styles.reviewDetailKey}>{t('sessionPrice')}</Text>
+                  <Text style={styles.reviewDetailVal}>${selectedDoctor.session_price} / session</Text>
+                </View>
+                <View style={styles.reviewDetailRow}>
+                  <Text style={styles.reviewDetailKey}>{t('clinicAddress')}</Text>
+                  <Text style={styles.reviewDetailVal}>
+                    {selectedDoctor.address || t('notProvided')}
+                  </Text>
+                </View>
+                {(selectedDoctor.latitude != null && selectedDoctor.longitude != null) && (
+                  <View style={styles.reviewDetailRow}>
+                    <Text style={styles.reviewDetailKey}>{t('gpsCoordinates')}</Text>
+                    <Text style={styles.reviewDetailVal}>
+                      {Number(selectedDoctor.latitude).toFixed(5)}, {Number(selectedDoctor.longitude).toFixed(5)}
+                    </Text>
+                  </View>
+                )}
+                {selectedDoctor.user?.created_at && (
+                  <View style={styles.reviewDetailRow}>
+                    <Text style={styles.reviewDetailKey}>{t('registeredOn')}</Text>
+                    <Text style={styles.reviewDetailVal}>
+                      {new Date(selectedDoctor.user.created_at).toLocaleDateString()}
+                    </Text>
+                  </View>
+                )}
+                <View style={[styles.reviewDetailRow, { borderBottomWidth: 0, flexDirection: 'column', alignItems: 'flex-start' }]}>
+                  <Text style={styles.reviewDetailKey}>{t('bio')}</Text>
+                  <Text style={[styles.reviewDetailVal, { textAlign: 'left', marginTop: 4 }]}>
+                    {selectedDoctor.bio || t('notProvided')}
+                  </Text>
+                </View>
+              </View>
+
+              {/* Certificate Section */}
+              <Text style={styles.reviewSectionLabel}>{t('uploadedCertificate')}</Text>
+              {selectedDoctor.certificate_url ? (
+                <View style={styles.certPreviewBox}>
+                  {isImageUrl(selectedDoctor.certificate_url) ? (
+                    <Image
+                      source={{ uri: getFullMediaUrl(selectedDoctor.certificate_url) }}
+                      style={styles.certImagePreview}
+                      resizeMode="contain"
+                    />
+                  ) : (
+                    <View style={styles.certPdfBox}>
+                      <Ionicons name="document-text" size={36} color={colors.primary} />
+                      <Text style={styles.certPdfLabel}>PDF / Document License</Text>
+                    </View>
+                  )}
+                  <TouchableOpacity
+                    style={styles.openCertBtn}
+                    onPress={() => {
+                      const fullUrl = getFullMediaUrl(selectedDoctor.certificate_url);
+                      if (fullUrl) {
+                        Linking.openURL(fullUrl).catch(() => {
+                          Alert.alert(t('error'), 'Unable to open certificate link.');
+                        });
+                      }
+                    }}
+                  >
+                    <Ionicons name="open-outline" size={16} color={colors.primary} />
+                    <Text style={styles.openCertBtnText}>{t('openCertificate')}</Text>
+                  </TouchableOpacity>
+                </View>
+              ) : (
+                <View style={styles.noCertBox}>
+                  <Ionicons name="alert-circle-outline" size={24} color={colors.textMuted} />
+                  <Text style={styles.noCertBoxText}>{t('noCertificate')}</Text>
+                </View>
+              )}
+
+              {/* Approve / Reject Actions */}
+              <View style={styles.reviewActions}>
+                <Button
+                  title={t('approveAndVerify')}
+                  onPress={() => handleVerifyDoctor(selectedDoctor.id)}
+                  loading={processingDoctor}
+                  icon={<Ionicons name="shield-checkmark-outline" size={16} color="#FFFFFF" />}
+                  style={{ flex: 1 }}
+                />
+                <Button
+                  title={t('rejectAndSuspend')}
+                  variant="danger"
+                  onPress={() => handleRejectDoctor(selectedDoctor)}
+                  disabled={processingDoctor}
+                  icon={<Ionicons name="close-circle-outline" size={16} color="#FFFFFF" />}
+                  style={{ flex: 1 }}
+                />
+              </View>
+            </ScrollView>
           )}
         </View>
       </View>
@@ -899,6 +1153,205 @@ const styles = StyleSheet.create({
   actionBtnText: {
     fontSize: 11,
     fontWeight: '700',
+    color: '#FFFFFF',
+  },
+  tapHintRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    marginTop: 8,
+    marginBottom: 4,
+  },
+  tapHintText: {
+    fontSize: 12,
+    fontWeight: '600',
+    color: colors.textMuted,
+  },
+  reviewModalContent: {
+    backgroundColor: colors.surface,
+    borderTopLeftRadius: 24,
+    borderTopRightRadius: 24,
+    padding: 20,
+    maxHeight: '90%',
+  },
+  reviewProfileRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    marginBottom: 16,
+    paddingBottom: 14,
+    borderBottomWidth: 1,
+    borderBottomColor: colors.border,
+  },
+  reviewAvatar: {
+    width: 56,
+    height: 56,
+    borderRadius: 28,
+    borderWidth: 2,
+    borderColor: colors.primary,
+  },
+  reviewAvatarPlaceholder: {
+    width: 56,
+    height: 56,
+    borderRadius: 28,
+    backgroundColor: colors.primaryMuted,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderWidth: 2,
+    borderColor: colors.primary,
+  },
+  reviewAvatarLetter: {
+    fontSize: 22,
+    fontWeight: '800',
+    color: colors.primary,
+  },
+  reviewDocName: {
+    fontSize: 17,
+    fontWeight: '800',
+    color: colors.text,
+  },
+  reviewDocSpec: {
+    fontSize: 13,
+    fontWeight: '600',
+    color: colors.primary,
+    marginTop: 2,
+  },
+  reviewDocEmail: {
+    fontSize: 12,
+    color: colors.textSecondary,
+    marginTop: 2,
+  },
+  reviewSectionLabel: {
+    fontSize: 13,
+    fontWeight: '800',
+    color: colors.text,
+    marginBottom: 8,
+    marginTop: 6,
+  },
+  reviewDetailsBox: {
+    backgroundColor: colors.surfaceElevated,
+    borderRadius: 14,
+    paddingHorizontal: 14,
+    paddingVertical: 6,
+    borderWidth: 1,
+    borderColor: colors.border,
+    marginBottom: 14,
+  },
+  reviewDetailRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    paddingVertical: 9,
+    borderBottomWidth: 1,
+    borderBottomColor: colors.border,
+    gap: 12,
+  },
+  reviewDetailKey: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: colors.textSecondary,
+  },
+  reviewDetailVal: {
+    fontSize: 13,
+    fontWeight: '600',
+    color: colors.text,
+    flexShrink: 1,
+    textAlign: 'right',
+  },
+  certPreviewBox: {
+    backgroundColor: colors.surfaceElevated,
+    borderRadius: 14,
+    padding: 12,
+    borderWidth: 1,
+    borderColor: colors.border,
+    marginBottom: 16,
+  },
+  certImagePreview: {
+    width: '100%',
+    height: 220,
+    borderRadius: 10,
+    backgroundColor: '#00000010',
+    marginBottom: 10,
+  },
+  certPdfBox: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingVertical: 24,
+    gap: 8,
+  },
+  certPdfLabel: {
+    fontSize: 13,
+    fontWeight: '700',
+    color: colors.text,
+  },
+  openCertBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    paddingVertical: 10,
+    borderRadius: 10,
+    backgroundColor: colors.primaryMuted,
+  },
+  openCertBtnText: {
+    fontSize: 13,
+    fontWeight: '700',
+    color: colors.primary,
+  },
+  noCertBox: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingVertical: 20,
+    borderRadius: 14,
+    backgroundColor: colors.surfaceElevated,
+    borderWidth: 1,
+    borderColor: colors.border,
+    gap: 6,
+    marginBottom: 16,
+  },
+  noCertBoxText: {
+    fontSize: 13,
+    color: colors.textMuted,
+    fontWeight: '600',
+  },
+  reviewActions: {
+    flexDirection: 'row',
+    gap: 10,
+    marginTop: 4,
+    marginBottom: 12,
+  },
+  pendingDot: {
+    backgroundColor: '#F59E0B',
+    borderRadius: 9,
+    minWidth: 18,
+    height: 18,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 4,
+  },
+  pendingDotText: {
+    color: '#FFFFFF',
+    fontSize: 10,
+    fontWeight: '800',
+  },
+  filterPill: {
+    paddingHorizontal: 14,
+    paddingVertical: 7,
+    borderRadius: 18,
+    backgroundColor: colors.surface,
+    borderWidth: 1,
+    borderColor: colors.border,
+  },
+  filterPillActive: {
+    backgroundColor: colors.primary,
+    borderColor: colors.primary,
+  },
+  filterPillText: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: colors.textSecondary,
+  },
+  filterPillTextActive: {
     color: '#FFFFFF',
   },
 });

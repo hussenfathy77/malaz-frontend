@@ -1,5 +1,5 @@
 import React, { createContext, useContext, useState, useEffect } from 'react';
-import { getStoredToken, getStoredUser, clearAuthSession, getApiBaseUrl } from '../config/api';
+import { getStoredToken, getStoredUser, storeAuthSession, clearAuthSession, getApiBaseUrl, apiRequest } from '../config/api';
 import { authService } from '../services/authService';
 
 const AuthContext = createContext(null);
@@ -20,8 +20,27 @@ export const AuthProvider = ({ children }) => {
         setApiBase(currentUrl);
 
         if (storedToken && storedUser) {
-          setToken(storedToken);
-          setUser(storedUser);
+          try {
+            // Verify the stored token is still valid on the backend before entering Home
+            const profileRes = await apiRequest('/users/profile');
+            const freshUser = profileRes?.data?.user || profileRes?.data || storedUser;
+            const mergedUser = { ...storedUser, ...freshUser };
+            setToken(storedToken);
+            setUser(mergedUser);
+            await storeAuthSession(storedToken, mergedUser);
+          } catch (verifyErr) {
+            // Token is expired, invalid, or user no longer exists -> clear session & show Welcome/Login
+            if (verifyErr?.status === 401 || verifyErr?.status === 403 || verifyErr?.status === 404) {
+              await clearAuthSession();
+              setUser(null);
+              setToken(null);
+            } else {
+              // Network/server temporarily unreachable: clear stale session if token cannot be verified
+              await clearAuthSession();
+              setUser(null);
+              setToken(null);
+            }
+          }
         } else {
           setUser(null);
           setToken(null);
